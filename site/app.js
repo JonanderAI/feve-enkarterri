@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { makeBus, setBusDoors, setBusEnv } from './buses.js';
+import { T as _t, LOC, lang, setLang, place as inLang, translatePage } from './idioma.js';
 import { startLoader } from './loader.js';
 import { RELIEF, World, Track, buildRailway, breathe, mergeColored } from './mundo.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -8,6 +9,7 @@ import { makeTrain, setTrainNight, setEnv, setDoors, setDetail } from './trenes.
 
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const icon = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`, svg = (n, c = '') => { const e = el('span', 'ico ' + c); e.innerHTML = icon(n); return e; };
+translatePage();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mobile = matchMedia('(max-width: 820px)');
@@ -17,7 +19,7 @@ const store = { get: k => { try { return localStorage.getItem('feve-' + k); } ca
 const canvas = $('gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
-catch (e) { $('lt').textContent = 'Este navegador no tiene activado WebGL, necesario para el mapa 3D.'; throw e; }
+catch (e) { $('lt').textContent = _t('Este navegador no tiene activado WebGL, necesario para el mapa 3D.'); throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
 { const p = new THREE.PMREMGenerator(renderer); const e = p.fromScene(new RoomEnvironment(), .04).texture; setEnv(e); setBusEnv(e); p.dispose(); }
@@ -26,35 +28,35 @@ const onSize = () => renderer.setSize(innerWidth, innerHeight, false); addEventL
 const intro = startLoader(renderer); $('load').classList.add('on');
 
 // ---------- data
-const files = ['horarios', 'via', 'terreno', 'mapa', 'edificios', 'buses', 'lejos'], label = ['Cargando horarios', 'Tendiendo la vía', 'Levantando montes', 'Trazando carreteras', 'Construyendo pueblos', 'Sacando los buses'];
+const files = ['horarios', 'via', 'terreno', 'mapa', 'edificios', 'buses', 'lejos'], label = [_t('Cargando horarios'), _t('Tendiendo la vía'), _t('Levantando montes'), _t('Trazando carreteras'), _t('Construyendo pueblos'), _t('Sacando los buses')];
 const data = {}; let done = 0;
 let shown = 0, aim = 0; const say = t => { if ($('lt').textContent !== t) $('lt').replaceChildren(el('span', '', t)); };
 const step = n => { aim = n; $('load').style.setProperty('--p', n); }, count = setInterval(() => { if (!$('lp')) return clearInterval(count); if (shown < aim * 100) { shown = Math.min(aim * 100, shown + Math.max(.6, (aim * 100 - shown) * .16)); $('lp').firstChild.data = Math.round(shown); } }, 40); step(0);
 try {
   await Promise.all(files.map(async (f, i) => { const r = await fetch(`data/${f}.json`); if (!r.ok) throw new Error(f); data[f] = await r.json(); done++; step(done / 9); say(label[Math.min(done, 5)]); }));
-} catch (e) { $('lt').textContent = 'No se han podido cargar los datos. Recarga la página.'; throw e; }
+} catch (e) { $('lt').textContent = _t('No se han podido cargar los datos. Recarga la página.'); throw e; }
 
 // ---------- time (always Europe/Madrid)
 const fmtP = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const nowMs = () => Date.now();
 function clock(ms = nowMs()) { const p = {}; for (const { type, value } of fmtP.formatToParts(ms)) p[type] = value; return { day: p.year + p.month + p.day, min: +p.hour * 60 + +p.minute + (+p.second + (ms % 1000) / 1000) / 60 }; }
 const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor(m) % 60).padStart(2, '0');
-const H = data.horarios, days = Object.keys(H.cal).sort(), name = s => H.st[s][0].replace('Bilbao la Concordia', 'Bilbao La Concordia');
+const H = data.horarios, days = Object.keys(H.cal).sort(), NM = {}, name = s => NM[s] ??= inLang(H.st[s][0].replace('Bilbao la Concordia', 'Bilbao La Concordia')), BIO = inLang('Bilbao'), BIOL = inLang('Bilbao La Concordia');
 const prevDay = d => days[days.indexOf(d) - 1];
-const dayLabel = d => { const t = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6), 12); return t.toLocaleDateString('es-ES', { weekday: 'long' }).replace(/^./, c => c.toUpperCase()) + ' ' + t.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+const dayLabel = d => { const t = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6), 12); if (lang === 'eu') return `${['Igandea', 'Astelehena', 'Asteartea', 'Asteazkena', 'Osteguna', 'Ostirala', 'Larunbata'][t.getDay()]} ${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}`; return t.toLocaleDateString(LOC, { weekday: 'long' }).replace(/^./, c => c.toUpperCase()) + ' ' + t.toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 // train record: {n, l, s:[[stop,arr,dep]]}
 const pats = H.pats.map(p => p.map(([n, l, s]) => ({ n, l, s, badge: l === 'B' ? 'C4' : 'C5', color: l === 'B' ? 'var(--c4)' : 'var(--c5)', dest: name(s.at(-1)[0] === '05485' ? '05483' : s.at(-1)[0]), orig: name(s[0][0]) })));
 // ---------- buses: same record as a train, plus the distance of every stop along its road
 const BUS = data.buses, bkey = id => 'b' + id; for (const id in BUS.st) H.st[bkey(id)] = BUS.st[id];
-const busPat = BUS.pats.map(([sh, line, dest, st, D]) => ({ sh, line, dest, st: st.map(bkey), D })), busById = new Map(), busSv = {};
+const busPat = BUS.pats.map(([sh, line, dest, st, D]) => ({ sh, line, dest: inLang(dest), st: st.map(bkey), D })), busById = new Map(), busSv = {};
 for (const k in BUS.trips) busSv[k] = BUS.trips[k].map(([n, p, f, m0]) => { const P = busPat[p], t = { n, p, l: 'p' + p, bus: true, badge: P.line, color: 'var(--bus)', dest: P.dest, orig: name(P.st[0]), D: P.D, s: P.st.map((q, i) => { const v = BUS.prof[f][i], a = m0 + (v[0] ?? v) / 60, b = m0 + (v[1] ?? v[0] ?? v) / 60; return [q, a, b]; }) }; busById.set(n, t); return t; }).sort((a, b) => a.s[0][2] - b.s[0][2]);
 const busDay = {}, busesOn = d => busDay[d] ??= (BUS.cal[d] || []).flatMap(k => busSv[k]);
 // a town is what you choose: its stations and every bus stop around them. Its key is the main station, or its first stop
 const towns = new Map(), townOf = {}; {
   const SAME = { '13206': '05451', '05455': '05451' }, add = (k, n, st) => { const t = { k, n, st, ids: [...st] }; towns.set(k, t); for (const q of st) townOf[q] = k; return t; }, by = n => [...towns.values()].find(t => t.n === n), far = {};
-  for (const s of new Set([...H.B, ...H.S])) { const n = name(s), into = SAME[s] || (n === 'Mimetiz' ? by('Zalla')?.k : n === 'La Calzada' ? by('Balmaseda')?.k : null); if (into) { towns.get(into).st.push(s); towns.get(into).ids.push(s); townOf[s] = into; } else add(s, n === 'Bilbao La Concordia' ? 'Bilbao' : n.replace(' Zorrozgoiti', '').replace('Villaverde de Trucios', 'Villaverde'), [s]); }
-  for (const id in BUS.st) { const k = bkey(id), [, x, z, w] = H.st[k]; let b = 1100, q = null; for (const s in townOf) if (s[0] !== 'b') { const e = Math.hypot(H.st[s][1] - x, H.st[s][2] - z); if (e < b) { b = e; q = townOf[s]; } } q ??= by(w)?.k; if (q) { towns.get(q).ids.push(k); townOf[k] = q; } else (far[w] ||= []).push(k); }
-  for (const w in far) add(far[w][0], w, []).ids.push(...far[w]); for (const w in far) for (const k of far[w]) townOf[k] = far[w][0];
+  for (const s of new Set([...H.B, ...H.S])) { const n = name(s), into = SAME[s] || (n === 'Mimetiz' ? by('Zalla')?.k : n === 'La Calzada' ? by('Balmaseda')?.k : null); if (into) { towns.get(into).st.push(s); towns.get(into).ids.push(s); townOf[s] = into; } else add(s, n === BIOL ? BIO : n.replace(' Zorrozgoiti', '').replace('Villaverde de Trucios', 'Villaverde'), [s]); }
+  for (const id in BUS.st) { const k = bkey(id), [, x, z, w] = H.st[k]; let b = 1100, q = null; for (const s in townOf) if (s[0] !== 'b') { const e = Math.hypot(H.st[s][1] - x, H.st[s][2] - z); if (e < b) { b = e; q = townOf[s]; } } q ??= by(inLang(w))?.k; if (q) { towns.get(q).ids.push(k); townOf[k] = q; } else (far[w] ||= []).push(k); }
+  for (const w in far) add(far[w][0], inLang(w), []).ids.push(...far[w]); for (const w in far) for (const k of far[w]) townOf[k] = far[w][0];
   for (const t of towns.values()) { const c = t.st.length ? H.st[t.k] : [0, ...[1, 2].map(i => t.ids.reduce((a, k) => a + H.st[k][i], 0) / t.ids.length)], e = k => Math.hypot(H.st[k][1] - c[1], H.st[k][2] - c[2]); t.ids = [...t.st, ...t.ids.filter(k => k[0] === 'b').sort((a, b) => e(a) - e(b))]; t.c = c; t.main = t.ids[0]; t.bus = t.ids.some(k => k[0] === 'b'); }
 }
 const idsOf = s => towns.get(townOf[s]).ids, townName = s => towns.get(townOf[s]).n;
@@ -168,7 +170,7 @@ function syncTrains(c) {
     if (!o) {
       if (t.bus) tracks[t.l] ||= roadTrack(busPat[t.p].sh);
       o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: t.bus ? makeBus(t.badge, t.dest) : makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
-      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip glass'); const b = el('b'); o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; p.append(o.tip, b); p.setAttribute('aria-label', t.bus ? `Bus ${t.badge} a ${t.dest}` : `Tren ${t.n} a ${t.dest}`); p.onclick = () => select(id); $('pins').append(p);
+      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip glass'); const b = el('b'); o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; p.append(o.tip, b); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => select(id); $('pins').append(p);
     }
     if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
     o.on = w.d != null && (!t.bus || inMap(tracks[t.l].at(w.d, V))); o.vis = sel === id || !sel && visible(t); o.g.visible = o.on && o.vis;
@@ -193,15 +195,15 @@ const spot = s => stations.find(q => q.s === s) || stopsB[s] || idsOf(s).map(k =
 const scr = new THREE.Vector3();
 function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr.z < 1 && Math.abs(scr.x) < 1.1 && Math.abs(scr.y) < 1.1 ? [(scr.x + 1) / 2 * innerWidth, (1 - scr.y) / 2 * innerHeight] : null; }
 // moving (turned to where it heads), standing at a platform, no live signal
-const STATE = { go: ['M12 19V5M6 11l6-6 6 6', 'En marcha'], stop: ['M8.5 6v12M15.5 6v12', 'Parado'], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', 'Sin señal'] };
+const STATE = { go: ['M12 19V5M6 11l6-6 6 6', _t('En marcha')], stop: ['M8.5 6v12M15.5 6v12', _t('Parado')], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', _t('Sin señal')] };
 function tipOf(o) {
-  const on = o.id === sel, w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace('Bilbao La Concordia', 'Bilbao'), k = on + w; if (o.tk !== k) { o.tk = k; o.tip.firstChild.textContent = w; o.tw = (on ? 58 : 50) + w.length * (on ? 8 : 7.4); }
+  const on = o.id === sel, w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace(BIOL, BIO), k = on + w; if (o.tk !== k) { o.tk = k; o.tip.firstChild.textContent = w; o.tw = (on ? 58 : 50) + w.length * (on ? 8 : 7.4); }
   const g = !on ? 'go' : o.w.stop ? 'stop' : o.mute ? 'mute' : 'go'; if (o.tg !== g) { o.tg = g; o.tip.querySelector('path').setAttribute('d', STATE[g][0]); o.tip.lastChild.setAttribute('aria-label', STATE[g][1]); }
   o.tip.lastChild.firstChild.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
 }
 const rankOf = o => o.id === sel ? 0 : nextIds.has(o.id) ? 1 : o.t.bus ? 3 : 2; let tickP = 0; const show2 = () => show('here');
 function pins() {
-  const inTun = mode === 'cab' && live.get(sel)?.tun; const used = [mobile.matches ? [innerWidth / 2, 28, innerWidth, 40] : [205, 32, 370, 40]], hit = (x, y, w, h) => used.some(r => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < (r[3] + h) / 2);
+  const inTun = mode === 'cab' && live.get(sel)?.tun; const used = [mobile.matches ? [innerWidth / 2, 32, innerWidth, 54] : [205, 34, 370, 54]], hit = (x, y, w, h) => used.some(r => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < (r[3] + h) / 2);
   { const m = spot(me), q = m && !sel && project(m.p, 9); if (q) used.push([q[0], q[1] - 18, 40 + name(m.s).length * 8, 40]); }
   // chosen one first, then the next of your town, then trains, then buses: whoever comes later gives way
   const order0 = [...live.values()].sort((a, b) => rankOf(a) - rankOf(b));
@@ -302,28 +304,32 @@ let introAt = 0;                                 // when the opening view hands 
 function select(id, v) { const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
 function deselect() { sel = still = null; busRoute(null); if (mode !== 'free') setMode('free'); view(false); draw(); }
 const badge = t => { const b = el('span', 'bd'); b.append(t.badge); return b; };
-const eta = m => { if (m < .7) return 'ahora'; m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
-const lateTxt = o => o?.mute && !o.gps ? 'sin señal' : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : 'puntual';
+const eta = m => { if (m < .7) return _t('ahora'); m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const lateTxt = o => o?.mute && !o.gps ? _t('sin señal') : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : _t('puntual');
 // one look for every state: late, on time, cancelled, no signal
-const tagOf = o => { const x = lateTxt(o); return x ? el('span', 'tag ' + (o.mute && !o.gps ? 'mute' : o.rep >= 1 ? 'late' : 'ok'), x) : ''; }, cancelTag = () => el('span', 'tag gone', 'cancelado');
+const tagOf = o => { const x = lateTxt(o); return x ? el('span', 'tag ' + (o.mute && !o.gps ? 'mute' : o.rep >= 1 ? 'late' : 'ok'), x) : ''; }, cancelTag = () => el('span', 'tag gone', _t('cancelado'));
 function row(t, title, sub, right, rsub, cb, past) {
   const b = el('button', 'row' + (past ? ' past' : '')); b.style.setProperty('--k', t.color); const a = el('span'), r = el('span', 'r'); a.append(el('strong', '', title), el('em', '', sub)); { const m = el('em'); m.append(rsub); r.append(right, m); } b.append(badge(t), a, r); b.onclick = cb; return b;
 }
 function status(o) {
-  if (o.t.bus && !o.on) return 'Ahora está fuera del mapa'; if (o.w.d == null) return 'Fuera del mapa, en Cantabria'; const s = o.t.s;
-  if (o.m < s[0][2]) return `Sale de ${name(s[0][0])}`; if (o.w.i === s.length - 1) return `En ${name(s.at(-1)[0])}`; return o.tun ? 'En un túnel' : o.w.stop ? `Parado en ${name(s[o.w.i][0])}` : `Próxima: ${name(s[o.w.i + 1][0])}`;
+  if (o.t.bus && !o.on) return _t('Ahora está fuera del mapa'); if (o.w.d == null) return _t('Fuera del mapa, en Cantabria'); const s = o.t.s;
+  if (o.m < s[0][2]) return _t('Sale de {0}', name(s[0][0])); if (o.w.i === s.length - 1) return _t('En {0}', name(s.at(-1)[0])); return o.tun ? _t('En un túnel') : o.w.stop ? _t('Parado en {0}', name(s[o.w.i][0])) : _t('Próxima: {0}', name(s[o.w.i + 1][0]));
 }
 const open = (t, d) => { const id = t.n + d; if (live.has(id)) select(id); else { sel = null; still = [t, d]; if (mode !== 'free') setMode('free'); view(true); drawDetail(); } };
 const outward = t => { const L = t.l === 'B' ? H.B : H.S; return L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]); };
 // next departures from a station, soonest first, corrected with the live delay when there is one
+// the real position rules: one that runs early and has already gone by is not a departure any more
+// an early one is taken at its word when it is near, and less and less further on, where it may wait for its time
+const drift = (late, at, now) => late >= 0 ? late : late * clamp((45 - (at + late - now)) / 30, 0, 1);
+const hasPassed = (L, i) => !!L?.gps && L.w && (L.w.i > i || L.w.i === i && !L.w.stop);
 function departures(s, c) {
   const o = []; for (const d of [c.day, days[days.indexOf(c.day) + 1]]) if (d) for (const t of [...trainsOn(d), ...busesOn(d)]) {
-    const i = callOf(t, s); if (i < 0 || i === t.s.length - 1) continue; const L = live.get(t.n + d), late = L?.gps ? L.late : d === c.day ? rt.get(t.n) || 0 : 0, m = t.s[i][2] + (d === c.day ? 0 : 1440) + Math.max(0, late); if (m > c.min - .35) o.push({ late, gone: d === c.day && gone.has(t.n), t, d, i, in: m - c.min, at: t.s[i][2], L, tomorrow: d !== c.day });
+    const i = callOf(t, s); if (i < 0 || i === t.s.length - 1) continue; const L = live.get(t.n + d); if (hasPassed(L, i)) continue; const late = L?.gps ? drift(L.late, t.s[i][2], L.m0) : d === c.day ? rt.get(t.n) || 0 : 0, m = t.s[i][2] + (d === c.day ? 0 : 1440) + (L?.gps ? late : Math.max(0, late)); if (m > c.min - .35) o.push({ late, gone: d === c.day && gone.has(t.n), t, d, i, in: m - c.min, at: t.s[i][2], L, tomorrow: d !== c.day });
   }
   return o.sort((a, b) => a.in - b.in);
 }
 // town where a service starts; a couple of them are better known by their village
-const fromOf = t => { const n = townName(t.s[0][0]); return { Aiara: 'Respaldiza', Barakaldo: 'Cruces' }[n] || n; };
+const fromOf = t => { const n = townName(t.s[0][0]); return inLang({ Aiara: 'Respaldiza', Barakaldo: 'Cruces' }[n] || n); };
 const SPAN = 30, cards = {}; let nextIds = new Set();      // SPAN: minutes drawn on each bar
 function board(c) {
   // trains and buses in one list, whatever reaches your town first on top
@@ -335,22 +341,22 @@ function board(c) {
         if (!e || e.id !== x.t.n + x.d + me) {
       const b = el('button', 'card'); b.innerHTML = '<div class="m"><span class="bd"></span><span class="dn"><strong></strong><em></em></span><span class="big"></span></div><div class="way"><u></u><b></b></div><div class="ends"><span class="w"></span><span class="clk"></span></div><div class="then"></div>';
       const n = { id: x.t.n + x.d + me, b, q: s => b.querySelector(s) }; e ? e.b.replaceWith(b) : prevCard ? prevCard.after(b) : B.prepend(b); e = cards[k] = n; b.onclick = () => open(x.t, x.d);
-      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); { const from = fromOf(x.t), to = x.t.dest.replace('Bilbao La Concordia', 'Bilbao'); n.q('strong').replaceChildren(...(from && from !== to ? [el('i', '', from + ' – ')] : []), to); }
+      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); { const from = fromOf(x.t), to = x.t.dest.replace(BIOL, BIO); n.q('strong').replaceChildren(...(from && from !== to ? [el('i', '', from + ' – ')] : []), to); }
       const w = n.q('.way'); n.t = n.q('.way b'); n.dots = []; for (let i = 0; i < x.i; i++) { const m = x.t.s[x.i][2] - x.t.s[i][2]; if (m > SPAN) continue; const p = el('i'); p.style.left = (1 - m / SPAN) * 100 + '%'; w.append(p); n.dots.push([1 - m / SPAN, p]); }
     }
     if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
     prevCard = e.b; if (x.L) nextIds.add(x.t.n + x.d);
-    const clk = e.q('.clk'), dl = Math.round(x.late), fin = `Llega a las ${hm(x.t.s.at(-1)[1] + Math.max(0, dl))}`; if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
-    if (far) clk.textContent = x.tomorrow ? 'mañana' : ''; else if (gpsAt && dl >= 1) clk.replaceChildren(el('s', '', hm(x.at)), el('b', 'late', hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
-    const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? 'En la parada' : 'En la vía' : 'Llegando'; else if (x.in < 59.5) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
+    const clk = e.q('.clk'), dl = Math.round(x.late), fin = _t('Llega a las {0}', hm(x.t.s.at(-1)[1] + (x.L?.gps ? Math.round(drift(x.L.late, x.t.s.at(-1)[1], x.L.m0)) : Math.max(0, dl)))); if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
+    if (far) clk.textContent = x.tomorrow ? _t('mañana') : ''; else if (gpsAt && Math.abs(dl) >= 1) clk.replaceChildren(el('s', '', hm(x.at)), el('b', dl > 0 ? 'late' : 'ontime', hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
+    const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? _t('En la parada') : _t('En la vía') : _t('Llegando'); else if (x.in < 59.5) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
-    const at = x.t.bus ? name(x.t.s[x.i][0]) : ''; e.q('.w').textContent = x.t.bus ? at + (live1 && left > 0 ? `, a ${left === 1 ? '1 parada' : left + ' paradas'}` : '') : !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Parado en la estación' : x.in > 1.5 ? 'La tuya es la próxima' : 'Entrando en la estación') : o.mute ? 'Sin señal, va según horario' : `A ${left === 1 ? '1 parada' : left + ' paradas'} · ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '').replace(' Hospital', '')}`;
+    const at = x.t.bus ? name(x.t.s[x.i][0]) : ''; e.q('.w').textContent = x.t.bus ? live1 && left > 0 ? _t(left === 1 ? '{0}, a 1 parada' : '{0}, a {1} paradas', at, left) : at : !live1 ? _t('Sale a las {0}', hm(x.t.s[0][2])) : left <= 0 ? (o.w.stop ? _t('Parado en la estación') : x.in > 1.5 ? _t('La tuya es la próxima') : _t('Entrando en la estación')) : o.mute ? _t('Sin señal, va según horario') : _t(left === 1 ? 'A 1 parada · {0}' : 'A {1} paradas · {0}', short(x.t.s[o.w.i][0]), left);
     const u = live1 ? clamp(1 - x.in / SPAN, 0, 1) : 0; e.t.style.left = `calc(${u * 100}% - ${u * 7}px)`; e.t.hidden = !live1 || x.in > SPAN; e.q('.way u').style.width = u * 100 + '%'; e.q('.way').hidden = x.i === 0; for (const [p, d] of e.dots) d.classList.toggle('ok', p <= u + .004);
     // what comes after, with the cancelled ones struck out where they would have been
     const th = e.q('.then'), A = A0.filter(y => y !== x && y.tomorrow === x.tomorrow && (!y.gone || y.in < 240)).slice(0, 4), T1 = A.some(y => !y.gone) ? null : D.slice(1).find(y => y.tomorrow), k2 = A.map(y => y.at + '/' + y.gone + Math.round(y.late)) + '|' + T1?.at + x.tomorrow;
-    if (th.dataset.k !== k2) { th.dataset.k = k2; const it = y => y.gone ? (() => { const g = el('span', 'cx'); g.append(el('s', '', hm(y.at)), cancelTag()); return g; })() : el('b', y.late > .9 ? 'late' : '', hm(y.at + Math.max(0, Math.round(y.late)))); th.replaceChildren(...A.filter(y => y.gone).map(it), ...(A.some(y => !y.gone) ? [el('span', '', 'Después'), ...A.filter(y => !y.gone).slice(0, 3).map(it)] : T1 ? [el('span', '', 'Último de hoy. Mañana'), el('b', '', hm(T1.at))] : [])); }
+    if (th.dataset.k !== k2) { th.dataset.k = k2; const it = y => y.gone ? (() => { const g = el('span', 'cx'); g.append(el('s', '', hm(y.at)), cancelTag()); return g; })() : el('b', y.late > .9 ? 'late' : '', hm(y.at + Math.max(0, Math.round(y.late)))); th.replaceChildren(...A.filter(y => y.gone).map(it), ...(A.some(y => !y.gone) ? [el('span', '', _t('Después')), ...A.filter(y => !y.gone).slice(0, 3).map(it)] : T1 ? [el('span', '', _t('Último de hoy. Mañana')), el('b', '', hm(T1.at))] : [])); }
   }
-  if (!L0.length && !B.querySelector('.empty')) B.append(el('p', 'empty', 'No hay más salidas en el horario cargado.')); else if (L0.length) B.querySelector('.empty')?.remove();
+  if (!L0.length && !B.querySelector('.empty')) B.append(el('p', 'empty', _t('No hay más salidas en el horario cargado.'))); else if (L0.length) B.querySelector('.empty')?.remove();
 }
 function draw() {
   labels();
@@ -358,39 +364,39 @@ function draw() {
   if (tab === 'here' || !nextIds.size) board(c);
   if (tab === 'run') {
     const L = [...live.values()].filter(o => !o.t.bus && visible(o.t)).sort((a, b) => a.t.l === b.t.l ? a.m - b.m : a.t.l < b.t.l ? -1 : 1), f = document.createDocumentFragment();
-    const list = L => { for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); kn.style.left = i.style.width = clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); } }; list(L);
-    if (!L.length && kinds !== 'bus' && towns.get(me).st.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? `No hay trenes circulando. El primero sale ${n[1]} a las ${hm(n[0].s[0][2])} de ${n[0].orig}.` : 'No hay trenes circulando en este momento.')); }
+    const list = L => { for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : _t('llega {0}', hm(s.at(-1)[1])), () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); kn.style.left = i.style.width = clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); } }; list(L);
+    if (!L.length && kinds !== 'bus' && towns.get(me).st.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? _t('No hay trenes circulando. El primero sale {0} a las {1} de {2}.', n[1], hm(n[0].s[0][2]), n[0].orig) : _t('No hay trenes circulando en este momento.'))); }
     const X = trainsOn(c.day).filter(t => visible(t) && gone.has(t.n) && t.s.at(-1)[1] > c.min).sort((a, b) => a.s[0][2] - b.s[0][2]);
-    if (X.length) { f.append(el('h3', '', X.length > 1 ? 'Cancelados hoy' : 'Cancelado hoy')); for (const t of X) { const r = row(t, t.dest, `${t.orig}, ${hm(t.s[0][2])}`, '', cancelTag(), () => open(t, c.day)); r.classList.add('gone'); f.append(r); } }
+    if (X.length) { f.append(el('h3', '', X.length > 1 ? _t('Cancelados hoy') : _t('Cancelado hoy'))); for (const t of X) { const r = row(t, t.dest, `${t.orig}, ${hm(t.s[0][2])}`, '', cancelTag(), () => open(t, c.day)); r.classList.add('gone'); f.append(r); } }
     const U = [...live.values()].filter(o => o.t.bus && visible(o.t)).sort((a, b) => a.t.badge < b.t.badge ? -1 : a.t.badge > b.t.badge ? 1 : a.m - b.m); if (U.length) { f.append(el('h3', '', 'Bizkaibus')); list(U); }
     $('p-run').replaceChildren(f);
   }
   if (tab === 'dep') drawDeps(c);
   if (tab === 'full') drawTable(c);
 }
-function nextTrain(c) { const a = trainsOn(c.day).find(t => t.s[0][2] > c.min); if (a) return [a, 'hoy']; const d = days[days.indexOf(c.day) + 1]; return d ? [trainsOn(d)[0], 'mañana'] : null; }
+function nextTrain(c) { const a = trainsOn(c.day).find(t => t.s[0][2] > c.min); if (a) return [a, _t('hoy')]; const d = days[days.indexOf(c.day) + 1]; return d ? [trainsOn(d)[0], _t('mañana')] : null; }
 const legs = (f, t, d) => { const L = []; for (const x of [...trainsOn(d), ...busesOn(d)]) { if (!kindOn(x)) continue; const i = callOf(x, f), j = callOf(x, t); if (i >= 0 && j > i) L.push([x, x.s[i][2], x.s[j][1]]); } return L.sort((a, b) => a[1] - b[1]); };
 function drawDeps(c) {
   drawFavs(c);
   const f = $('from').value, t = $('to').value, d = $('day').value, today = d === c.day, L = [];
   L.push(...legs(f, t, d));
-  L.sort((a, b) => a[1] - b[1]); const out = document.createDocumentFragment(), old = today ? L.filter(q => q[1] < c.min) : [];
-  if (old.length) { const b = el('button', 'more', showPast ? 'Ocultar los que ya han salido' : `Ver ${old.length} que ya han salido`); b.onclick = () => { showPast = !showPast; draw(); }; out.append(b); }
-  for (const [x, a, b] of L) { const past = today && a + Math.max(0, lateOf(x, d)) < c.min; if (past && !showPast) continue; const off = today && gone.has(x.n), dl = today ? Math.max(0, Math.round(lateOf(x, d))) : 0, r = row(x, `${hm(a + dl)} → ${hm(b + dl)}`, x.dest, off ? '' : today && !past ? eta(a + dl - c.min) : `${Math.round(b - a)} min`, off ? cancelTag() : dl && !past ? el('span', 'tag late', `+${dl} min`) : today && !past ? `${Math.round(b - a)} min de viaje` : 'de viaje', () => open(x, d), past); if (off) r.classList.add('gone'); out.append(r); }
-  if (!L.length) out.append(el('p', 'empty', f === t ? 'Elige dos sitios distintos.' : 'No hay tren ni bus directo entre estos dos sitios. Prueba con transbordo en Aranguren o en Zalla.'));
-  else if (today && old.length === L.length && !showPast) out.append(el('p', 'empty', 'Hoy ya no queda ninguno. Elige otro día.'));
+  L.sort((a, b) => a[1] - b[1]); const out = document.createDocumentFragment(), old = today ? L.filter(([x, a]) => a + Math.max(0, lateOf(x, d)) < c.min || hasPassed(live.get(x.n + d), callOf(x, f))) : [];
+  if (old.length) { const b = el('button', 'more', showPast ? _t('Ocultar los que ya han salido') : _t('Ver {0} que ya han salido', old.length)); b.onclick = () => { showPast = !showPast; draw(); }; out.append(b); }
+  for (const [x, a, b] of L) { const past = today && (a + Math.max(0, lateOf(x, d)) < c.min || hasPassed(live.get(x.n + d), callOf(x, f))); if (past && !showPast) continue; const off = today && gone.has(x.n), dl = today ? Math.max(0, Math.round(lateOf(x, d))) : 0, r = row(x, `${hm(a + dl)} → ${hm(b + dl)}`, x.dest, off ? '' : today && !past ? eta(a + dl - c.min) : `${Math.round(b - a)} min`, off ? cancelTag() : dl && !past ? el('span', 'tag late', `+${dl} min`) : today && !past ? _t('{0} min de viaje', Math.round(b - a)) : _t('de viaje'), () => open(x, d), past); if (off) r.classList.add('gone'); out.append(r); }
+  if (!L.length) out.append(el('p', 'empty', f === t ? _t('Elige dos sitios distintos.') : _t('No hay tren ni bus directo entre estos dos sitios. Prueba con transbordo en Aranguren o en Zalla.')));
+  else if (today && old.length === L.length && !showPast) out.append(el('p', 'empty', _t('Hoy ya no queda ninguno. Elige otro día.')));
   $('deps').replaceChildren(out);
 }
 function drawBusTable(c) {
   const [, line, dest] = $('dir').value.split(':'), d = $('day2').value, T = busesOn(d).filter(t => t.badge === line && t.dest === dest), order = []; for (const p of [...new Set(T.map(t => t.p))].sort((a, b) => busPat[b].st.length - busPat[a].st.length)) { let at = -1; for (const s of busPat[p].st) { const k = order.indexOf(s); if (k >= 0) at = k; else order.splice(++at, 0, s); } }
-  if (!T.length) { $('tt').replaceChildren(el('p', 'empty', 'Ese día no hay buses en este sentido.')); return; }
+  if (!T.length) { $('tt').replaceChildren(el('p', 'empty', _t('Ese día no hay buses en este sentido.'))); return; }
   const tb = el('table'), bd = el('tbody'), ids = idsOf(me); for (const s of order) { const tr = el('tr', ids.includes(s) ? 'my' : ''), h = el('th', '', name(s)); h.scope = 'row'; tr.append(h); let nx = d !== c.day; for (const t of T) { const i = busPat[t.p].st.indexOf(s), m = i < 0 ? null : t.s[i][2], td = el('td', m == null ? 'no' : '', m == null ? '·' : hm(m)); if (!nx && m != null && m + Math.max(0, lateOf(t, d)) >= c.min) { td.className = 'nx'; nx = true; } tr.append(td); } bd.append(tr); }
   tb.append(bd); const x = $('tt').scrollLeft, y = $('tt').scrollTop; $('tt').replaceChildren(tb); $('tt').scrollLeft = x; $('tt').scrollTop = y;
 }
 function drawTable(c) {
   if ($('dir').value.startsWith('b:')) return drawBusTable(c); const [l, r] = $('dir').value, d = $('day2').value, S = l === 'B' ? H.B : H.S, order = r === '1' ? [...S].reverse() : S, T = trainsOn(d).filter(t => t.l === l && order.indexOf(t.s.at(-1)[0]) > order.indexOf(t.s[0][0]));
   const ids = idsOf(me), R = order.map(s => [s, T.map(t => t.s.find(q => q[0] === s)?.[2])]).filter(v => v[1].some(q => q != null)), key = t => (t.s.find(x => x[0] === (l === 'B' ? '05467' : '05484')) || t.s[0])[2], ix = T.map((t, i) => i).sort((a, b) => key(T[a]) - key(T[b]));
-  const tb = el('table'), th = el('thead'), hr = el('tr'); hr.append(el('th', '', 'Estación')); ix.forEach(i => hr.append(el('th', isGone(T[i], d) ? 'cx' : '', T[i].n))); th.append(hr); const bd = el('tbody');
+  const tb = el('table'), th = el('thead'), hr = el('tr'); hr.append(el('th', '', _t('Estación'))); ix.forEach(i => hr.append(el('th', isGone(T[i], d) ? 'cx' : '', T[i].n))); th.append(hr); const bd = el('tbody');
   for (const [s, v] of R) { const tr = el('tr', ids.includes(s) ? 'my' : ''), h = el('th', '', name(s)); h.scope = 'row'; tr.append(h); let nx = d !== c.day; ix.forEach(i => { const m = v[i], cx = isGone(T[i], d), td = el('td', m == null ? 'no' : '', m == null ? '·' : hm(m)); if (cx && m != null) td.className = 'cx'; else if (!nx && m != null && m + Math.max(0, lateOf(T[i], d)) >= c.min) { td.className = 'nx'; nx = true; } tr.append(td); }); bd.append(tr); }
   tb.append(th, bd); const x = $('tt').scrollLeft, y = $('tt').scrollTop; $('tt').replaceChildren(tb); $('tt').scrollLeft = x; $('tt').scrollTop = y;
 }
@@ -398,33 +404,33 @@ function drawDetail() {
   const o = live.get(sel), t = o?.t || still?.[0]; if (!t) return; sheet.style.setProperty('--k', t.color);
   $('dbd').textContent = t.badge; $('dt').textContent = t.dest;
   const off = !o && isGone(t, still?.[1]), tg = $('dtag'); $('detail').classList.toggle('off', off); tg.replaceChildren(); { const g = off ? cancelTag() : o ? tagOf(o) : ''; if (g) tg.append(g); }
-  $('state').hidden = !!o?.on; if (!o?.on) $('state').textContent = o ? status(o) : off ? 'Hoy no circula' : dayLabel(still[1]);
+  $('state').hidden = !!o?.on; if (!o?.on) $('state').textContent = o ? status(o) : off ? _t('Hoy no circula') : dayLabel(still[1]);
   $('tele').hidden = $('sub').hidden = !o?.on; if (!o?.on) subTab(0); $('cams').classList.toggle('no', !o?.on);
   if (o?.on) {
     const S0 = t.s, w = o.w, stop = w.stop, n = stop ? S0[w.i] : S0[w.i + 1], m = Math.abs(w.d1 - w.d), in1 = stop ? Math.max(0, n[2] - o.m) : n[1] - o.m, end = w.i === S0.length - 1, f = stop ? 1 : clamp((o.m - S0[w.i][2]) / Math.max(.3, n[1] - S0[w.i][2]), 0, 1), via = o.gps && (stop ? o.info?.via : o.info?.nextVia)?.match(/^\d+/)?.[0];
-    $('tl').textContent = stop ? end ? 'Final de trayecto' : 'Parado en' : 'Próxima parada'; $('tn').textContent = name(n[0]);
-    $('tm').replaceChildren(...(stop ? end ? [] : o.m < S0[0][2] ? [hm(S0[0][2])] : [el('small', '', 'sale '), in1 < .5 ? 'ahora' : `${Math.ceil(in1)}`, el('small', '', in1 < .5 ? '' : 'min')] : in1 < .6 ? ['Llegando'] : [String(Math.round(in1)), el('small', '', 'min')])); $('tm').classList.toggle('go', !stop && in1 < .6);
+    $('tl').textContent = stop ? end ? _t('Final de trayecto') : _t('Parado en') : _t('Próxima parada'); $('tn').textContent = name(n[0]);
+    $('tm').replaceChildren(...(stop ? end ? [] : o.m < S0[0][2] ? [hm(S0[0][2])] : [el('small', '', _t('sale ')), in1 < .5 ? _t('ahora') : `${Math.ceil(in1)}`, el('small', '', in1 < .5 ? '' : 'min')] : in1 < .6 ? [_t('Llegando')] : [String(Math.round(in1)), el('small', '', 'min')])); $('tm').classList.toggle('go', !stop && in1 < .6);
     $('tw').hidden = stop; $('tw').firstChild.style.width = f * 100 + '%'; $('tw').lastChild.style.left = `calc(${f * 100}% - ${f * 7}px)`; $('te').hidden = true; $('te').firstChild.textContent = `Desde ${short(S0[w.i][0])}`; $('te').lastChild.textContent = m > 950 ? `a ${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km` : `a ${Math.round(m / 10) * 10} m`;
-    const F = [['Retraso', o.gps ? o.rep >= 1 ? `${t.bus ? 'Unos ' : ''}${o.rep} min` : 'Ninguno' : 'Sin señal'], ['Velocidad', stop ? 'Parado' : `Unos ${Math.round(w.v)} km/h`], ...(via ? [[stop ? 'Está en' : 'Entrará por', `Vía ${via}`]] : []), ['Sale de', `${short(S0[0][0])}, ${hm(S0[0][2])}`], ['Llega a', `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.max(0, Math.round(o.late)) : 0))}`], ...(t.bus ? [['Línea', `${t.badge}, Bizkaibus`]] : [['Tren', t.n], ['Modelo', t.l === 'B' ? 'Serie 3600, eléctrico' : 'Serie 2400, diésel']])];
+    const F = [[_t('Retraso'), o.gps ? o.rep >= 1 ? t.bus ? _t('Unos {0} min', o.rep) : `${o.rep} min` : _t('Ninguno') : _t('Sin señal')], [_t('Velocidad'), stop ? _t('Parado') : _t('Unos {0} km/h', Math.round(w.v))], ...(via ? [[stop ? _t('Está en') : _t('Entrará por'), _t('Vía {0}', via)]] : []), [_t('Sale de'), `${short(S0[0][0])}, ${hm(S0[0][2])}`], [_t('Llega a'), `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.round(drift(o.late, S0.at(-1)[1], o.m0)) : 0))}`], ...(t.bus ? [[_t('Línea'), `${t.badge}, Bizkaibus`]] : [[_t('Tren'), t.n], [_t('Modelo'), t.l === 'B' ? _t('Serie 3600, eléctrico') : _t('Serie 2400, diésel')]])];
     const k = JSON.stringify(F); if ($('tf').dataset.k !== k) { $('tf').dataset.k = k; $('tf').replaceChildren(...F.map(([a, b]) => { const e = el('div'); e.append(el('span', '', a), el('b', '', b)); return e; })); }
   }
-  const dl = o?.gps && o.rep >= 1 ? Math.round(o.late) : 0;
+  const off1 = q => !o?.gps ? 0 : o.late >= 0 ? o.rep >= 1 ? Math.round(o.late) : 0 : Math.round(drift(o.late, q[1], o.m0));
   const s = t.s, myI = callOf(t, me), i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
-  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', i === myI && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', dl && i >= i0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? dl : 0)))); return l; }));
+  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', i === myI && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', i >= i0 && off1(q) > 0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? off1(q) : 0)))); return l; }));
 }
 const opts = (e, L, v) => { e.replaceChildren(...L.map(([k, n]) => { const o = el('option', '', n); o.value = k; return o; })); if (v != null) e.value = v; };
 const allS = [...towns.values()].map(t => [t.k, t.n]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
-for (const [k, v] of [...new Map(busPat.map(p => [`b:${p.line}:${p.dest}`, `${p.line}  ${p.dest}`]))].sort()) { const o = el('option', '', v.replace('  ', ' a ')); o.value = k; $('dir').append(o); }
+for (const [k, v] of [...new Map(busPat.map(p => [`b:${p.line}:${p.dest}`, `${p.line}  ${p.dest}`]))].sort()) { const o = el('option', '', _t('{0} a {1}', ...v.split('  '))); o.value = k; $('dir').append(o); }
 opts($('me'), allS, me); opts($('from'), allS, townOf[store.get('from')] || me); opts($('to'), allS, townOf[store.get('to')] || (me === '05451' ? '05467' : '05451'));
-const today = clock().day, d0 = H.cal[today] != null ? today : days[0], dl = days.filter(d => d >= d0).map(d => [d, d === today ? 'Hoy, ' + dayLabel(d).split(' ')[1] : dayLabel(d)]); opts($('day'), dl, d0); opts($('day2'), dl, d0);
+const today = clock().day, d0 = H.cal[today] != null ? today : days[0], dl = days.filter(d => d >= d0).map(d => [d, d === today ? _t('Hoy, {0}', dayLabel(d).split(' ')[1]) : dayLabel(d)]); opts($('day'), dl, d0); opts($('day2'), dl, d0);
 function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save) { chosen = true; store.set('estacion', s); } $('me').value = $('mine2').value = s; if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } if (go) goMe(); draw(); }
 function goMe(ms = 2600) { if (sel || still) deselect(); setMode('free'); const q = spot(me); if (!q) return overview(ms); fly(q.p, UNDER.has(me) ? near(260) : tall() ? 1150 : 740, UNDER.has(me) ? .8 : tall() ? .86 : .96, q.yaw + (tall() ? .5 : .75), ms); }
-for (const q of [$('me'), $('mine2')]) { opts(q, [['geo', 'Usar mi ubicación'], ...allS], me); q.onchange = () => { if (q.value === 'geo') { q.value = me; pick(); locate(); } else setMe(q.value, q.id === 'me'); }; }
+for (const q of [$('me'), $('mine2')]) { opts(q, [['geo', _t('Usar mi ubicación')], ...allS], me); q.onchange = () => { if (q.value === 'geo') { q.value = me; pick(); locate(); } else setMe(q.value, q.id === 'me'); }; }
 // own pickers: a button per select and one shared list; the select keeps the value and fires the change
 const chooser = $('chooser'), clist = $('clist'), find = $('cfind'), plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); let pickFor = null;
 const SEL = ['me', 'mine2', 'from', 'to', 'plist', 'day', 'day2', 'dir'].map(k => { const q = $(k), b = el('button', 'pk'); b.type = 'button'; b.append(el('span'), svg('down')); b.setAttribute('aria-haspopup', 'listbox'); q.after(b); q.tabIndex = -1; q.classList.add('raw'); q.setAttribute('aria-hidden', 'true'); b.onclick = e => { e.preventDefault(); openPicker(q); }; return [q, b]; });
 function labels() { for (const [q, b] of SEL) { const t = q.selectedOptions[0]?.textContent || ''; if (b.firstChild.textContent !== t) b.firstChild.textContent = t; b.setAttribute('aria-label', `${q.getAttribute('aria-label') || ''} ${t}`.trim()); } }
-const TITLE = { me: 'Tu pueblo', mine2: 'Tu pueblo', from: 'Desde', to: 'Hasta', plist: 'Tu pueblo', day: 'Día', day2: 'Día', dir: 'Línea' };
+const TITLE = { me: _t('Tu pueblo'), mine2: _t('Tu pueblo'), from: _t('Desde'), to: _t('Hasta'), plist: _t('Tu pueblo'), day: _t('Día'), day2: _t('Día'), dir: _t('Línea') };
 function openPicker(q) {
   pickFor = q; const st = ['me', 'mine2', 'from', 'to', 'plist'].includes(q.id); $('ctitle').textContent = TITLE[q.id]; find.hidden = !st; find.value = ''; clist.className = st ? 'st-list' : ''; fill(); chooser.showModal(); clist.querySelector('.on')?.scrollIntoView({ block: 'center' }); if (!mobile.matches && st) find.focus();
 }
@@ -432,42 +438,42 @@ function fill() {
   const q = pickFor, st = !find.hidden, f = plain(find.value.trim()), item = (v, t, c = '') => { const b = el('button', c + (v === q.value ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { chooser.close(); q.value = v; q.dispatchEvent(new Event('change')); labels(); }; return b; }, out = [];
   if (!st) out.push(...[...q.options].map(o => item(o.value, o.textContent)));
   else {
-    if ((q.id === 'me' || q.id === 'mine2') && !f) out.push(item('geo', 'Usar mi ubicación', 'geo'));
+    if ((q.id === 'me' || q.id === 'mine2') && !f) out.push(item('geo', _t('Usar mi ubicación'), 'geo'));
     const T = [...towns.values()], near = t => t.st.some(k => H.B.includes(k) || H.S.indexOf(k) <= H.S.indexOf('05497')); let any = false;
-    for (const [t, L, c] of [['Con tren', T.filter(t => t.st.length && near(t)), 'var(--c4)'], ['Solo bus', T.filter(t => !t.st.length).sort((a, b) => a.n.localeCompare(b.n, 'es')), 'var(--bus)'], ['Hacia Santander', T.filter(t => t.st.length && !near(t)), 'var(--c5)']]) { const m = L.filter(q => plain(q.n + ' ' + q.ids.map(name).join(' ')).includes(f)); if (!m.length) continue; any = true; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(q => item(q.k, q.n))); out.push(g); }
-    if (!any) out.push(el('p', 'empty', 'No hay ningún pueblo ni parada con ese nombre.'));
+    for (const [t, L, c] of [[_t('Con tren'), T.filter(t => t.st.length && near(t)), 'var(--c4)'], [_t('Solo bus'), T.filter(t => !t.st.length).sort((a, b) => a.n.localeCompare(b.n, 'es')), 'var(--bus)'], [_t('Hacia Santander'), T.filter(t => t.st.length && !near(t)), 'var(--c5)']]) { const m = L.filter(q => plain(q.n + ' ' + q.ids.map(name).join(' ')).includes(f)); if (!m.length) continue; any = true; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(q => item(q.k, q.n))); out.push(g); }
+    if (!any) out.push(el('p', 'empty', _t('No hay ningún pueblo ni parada con ese nombre.')));
   }
   clist.replaceChildren(...out);
 }
 find.oninput = fill; $('cx').onclick = () => chooser.close(); chooser.onclick = e => { if (e.target === chooser) chooser.close(); };
 // first visit: your station, from a list or from where you are
 const pick = () => { if (!$('pick').open) $('pick').showModal(); $('pmsg').textContent = ''; $('plist').value = ''; labels(); };
-opts($('plist'), [['', 'Elegir de la lista'], ...allS]); $('plist').onchange = () => { if ($('plist').value) { setMe($('plist').value); $('pick').close(); } }; $('pgeo').onclick = () => locate(); $('pno').onclick = () => $('pick').close();
+opts($('plist'), [['', _t('Elegir de la lista')], ...allS]); $('plist').onchange = () => { if ($('plist').value) { setMe($('plist').value); $('pick').close(); } }; $('pgeo').onclick = () => locate(); $('pno').onclick = () => $('pick').close();
 function locate() {
-  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = 'Usar mi ubicación'; }; if (!navigator.geolocation) return say('Este navegador no da la ubicación. Elígelo de la lista.');
-  b.disabled = true; b.textContent = 'Buscando la más cercana';
+  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = _t('Usar mi ubicación'); }; if (!navigator.geolocation) return say(_t('Este navegador no da la ubicación. Elígelo de la lista.'));
+  b.disabled = true; b.textContent = _t('Buscando la más cercana');
   navigator.geolocation.getCurrentPosition(({ coords: p }) => {
     const x = (p.longitude + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), z = (43.31 - p.latitude) * 111132, [d, s] = Object.keys(townOf).map(k => [Math.hypot(H.st[k][1] - x, H.st[k][2] - z), townOf[k]]).sort((a, b) => a[0] - b[0])[0];
-    if (d > 3e4) return say(`Estás a ${Math.round(d / 1000)} km de la línea. Elige uno de la lista.`); say(''); setMe(s); $('pick').close();
-  }, e => say(e.code === 1 ? 'No hay permiso para ver tu ubicación. Elígelo de la lista.' : 'No se ha podido encontrar tu ubicación. Elígelo de la lista.'), { timeout: 12000, maximumAge: 3e5 });
+    if (d > 3e4) return say(_t('Estás a {0} km de la línea. Elige uno de la lista.', Math.round(d / 1000))); say(''); setMe(s); $('pick').close();
+  }, e => say(e.code === 1 ? _t('No hay permiso para ver tu ubicación. Elígelo de la lista.') : _t('No se ha podido encontrar tu ubicación. Elígelo de la lista.')), { timeout: 12000, maximumAge: 3e5 });
 }
 // saved routes, kept on this device
 let favs = []; try { favs = JSON.parse(store.get('rutas')) || []; } catch { } favs = favs.filter(f => townOf[f[0]] && townOf[f[1]]).map(f => f.map(k => townOf[k]));
 const favAt = () => favs.findIndex(f => f[0] === $('from').value && f[1] === $('to').value);
 $('fav').onclick = () => { const i = favAt(); if (i >= 0) favs.splice(i, 1); else favs.unshift([$('from').value, $('to').value]); store.set('rutas', JSON.stringify(favs)); buzz(); draw(); };
 function drawFavs(c) {
-  const on = favAt() >= 0; $('fav').classList.toggle('on', on); $('fav').lastChild.textContent = on ? 'Guardada' : 'Guardar'; $('fav').setAttribute('aria-pressed', on); $('fav').disabled = $('from').value === $('to').value;
+  const on = favAt() >= 0; $('fav').classList.toggle('on', on); $('fav').lastChild.textContent = on ? _t('Guardada') : _t('Guardar'); $('fav').setAttribute('aria-pressed', on); $('fav').disabled = $('from').value === $('to').value;
   $('favs').hidden = !favs.length; $('favs').replaceChildren(...favs.map(([f, t]) => {
-    const n = departures(f, c).find(x => !x.gone && kindOn(x.t) && callOf(x.t, t) > x.i), b = el('button', 'fv' + (f === $('from').value && t === $('to').value ? ' on' : '')), a = el('span'), dl = n ? Math.max(0, Math.round(n.late)) : 0; a.append(el('strong', '', `${townName(f)} → ${townName(t)}`), el('em', dl ? 'late' : '', n ? `${n.tomorrow ? 'Mañana ' : ''}${hm(n.at + dl)}, llega ${hm(n.t.s[callOf(n.t, t)][1] + dl)}` : 'Sin viaje directo'));
+    const n = departures(f, c).find(x => !x.gone && kindOn(x.t) && callOf(x.t, t) > x.i), b = el('button', 'fv' + (f === $('from').value && t === $('to').value ? ' on' : '')), a = el('span'), dl = n ? Math.max(0, Math.round(n.late)) : 0; a.append(el('strong', '', `${townName(f)} → ${townName(t)}`), el('em', dl ? 'late' : '', n ? _t(n.tomorrow ? 'Mañana {0}, llega {1}' : '{0}, llega {1}', hm(n.at + dl), hm(n.t.s[callOf(n.t, t)][1] + dl)) : _t('Sin viaje directo')));
     b.append(a, el('b', '', n && !n.tomorrow ? eta(n.in) : '')); b.onclick = () => { $('from').value = f; $('to').value = t; store.set('from', f); store.set('to', t); fresh($('p-dep')); draw(); }; return b;
   }));
 }
-const short = s => name(s).replace('Bilbao La Concordia', 'Bilbao').replace(' Zorrozgoiti', '').replace(' Hospital', '').replace(' de Trucios', '');
+const short = s => name(s).replace(BIOL, BIO).replace(' Zorrozgoiti', '').replace(' Hospital', '').replace(' de Trucios', '');
 for (const k of ['from', 'to']) $(k).onchange = () => { store.set(k, $(k).value); fresh($('p-dep')); draw(); };
 $('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw;
 $('swap').onclick = () => { const a = $('from').value, s = $('swap'); $('from').value = $('to').value; $('to').value = a; store.set('from', $('from').value); store.set('to', a); s.classList.remove('t'); void s.offsetWidth; s.classList.add('t'); fresh($('p-dep')); draw(); };
 // one selector for what is shown: both, trains or buses
-const KINDS = { ambos: 'Bus y tren', bus: 'Bus', tren: 'Tren' }, kindIc = k => (k === 'ambos' ? ['bus', 'tren'] : [k]).map(n => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${n}"/></svg>`).join('');
+const KINDS = { ambos: _t('Bus y tren'), bus: _t('Bus'), tren: _t('Tren') }, kindIc = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${k}"/></svg>`;
 const kindOpen = on => { $('kmenu').hidden = !on; $('kbtn').setAttribute('aria-expanded', on); };
 function kindUi() { $('kbtn').innerHTML = `${kindIc(kinds)}<span>${KINDS[kinds]}</span>${icon('down')}`; for (const b of $('kmenu').children) b.setAttribute('aria-checked', b.dataset.k === kinds); }
 $('kmenu').replaceChildren(...Object.keys(KINDS).map(k => { const b = el('button'); b.dataset.k = k; b.role = 'menuitemradio'; b.innerHTML = `<i>${kindIc(k)}</i><span>${KINDS[k]}</span>`; b.onclick = () => { kinds = k; kindOpen(false); $('kbtn').focus(); const o = live.get(sel); if (o && !kindOn(o.t)) deselect(); store.set('ver', k); buzz(); kindUi(); if (gpsAt) drawNotes(); draw(); }; return b; }));
@@ -483,14 +489,15 @@ let hs = 1; const hOf = i => [112, mode === 'cab' ? 232 : clamp(innerHeight * (s
   g.onpointerup = g.onpointercancel = () => { if (y0 == null) return; y0 = null; sheet.classList.remove('drag'); const h = sheet.offsetHeight; setH(mv ? [0, 1, 2].sort((a, b) => Math.abs(hOf(a) - h) - Math.abs(hOf(b) - h))[0] : hs === 1 ? 0 : 1); };
   g.onkeydown = e => { if (e.key === 'ArrowUp') setH(Math.min(2, hs + 1)); if (e.key === 'ArrowDown') setH(Math.max(0, hs - 1)); if (e.key === 'Enter' || e.key === ' ') setH(hs === 1 ? 2 : 1); }; }
 const overview = ms => { if (sel || still) deselect(); setMode('free'); const t = tall(); fly(new THREE.Vector3(t ? 21000 : 17500, 80, t ? 8200 : 9400), t ? 62000 : 47000, t ? .5 : .66, t ? 1.36 : .1, ms); };
-{ const f = d => `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`; $('valid').textContent = `Horarios del ${f(days[0])} al ${f(days.at(-1))}`; }
+{ const f = d => lang === 'eu' ? `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}` : `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`; $('valid').textContent = _t('Horarios del {0} al {1}', f(days[0]), f(days.at(-1))); }
 addEventListener('appinstalled', () => { $('inst').hidden = true; });
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('inst').hidden = true;
 $('install').onclick = async () => {
   const e = window.installer, ua = navigator.userAgent, ios = /iphone|ipad/i.test(ua) || /macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
   if (e) { window.installer = null; e.prompt(); const r = await e.userChoice; if (r.outcome === 'accepted') $('inst').hidden = true; else window.installer = e; return; }
-  $('insth').textContent = ios ? 'En iPhone y iPad se hace desde Safari: toca Compartir y después Añadir a pantalla de inicio.' : /android/i.test(ua) ? 'Abre el menú del navegador (los tres puntos) y toca Instalar aplicación o Añadir a pantalla de inicio.' : /firefox/i.test(ua) ? 'Firefox de ordenador no instala webs. Ábrela en Chrome o Edge y pulsa aquí otra vez.' : /safari/i.test(ua) && !/chrome|edg/i.test(ua) ? 'En Safari: menú Archivo y después Añadir al Dock.' : 'Pulsa el icono de instalar que hay a la derecha en la barra de direcciones, o el menú del navegador y después Instalar. Si ya la tienes instalada, no sale.'; $('insth').classList.add('hot');
+  $('insth').textContent = ios ? _t('En iPhone y iPad se hace desde Safari: toca Compartir y después Añadir a pantalla de inicio.') : /android/i.test(ua) ? _t('Abre el menú del navegador (los tres puntos) y toca Instalar aplicación o Añadir a pantalla de inicio.') : /firefox/i.test(ua) ? _t('Firefox de ordenador no instala webs. Ábrela en Chrome o Edge y pulsa aquí otra vez.') : /safari/i.test(ua) && !/chrome|edg/i.test(ua) ? _t('En Safari: menú Archivo y después Añadir al Dock.') : _t('Pulsa el icono de instalar que hay a la derecha en la barra de direcciones, o el menú del navegador y después Instalar. Si ya la tienes instalada, no sale.'); $('insth').classList.add('hot');
 };
+for (const b of $('langs').children) { b.setAttribute('aria-pressed', b.dataset.l === lang); b.onclick = () => { if (b.dataset.l !== lang) setLang(b.dataset.l); }; }
 $('mail').onclick = () => { location.href = 'mailto:' + ['jonander.alonsoin', 'gmail.com'].join('@') + '?subject=' + encodeURIComponent('Transporte Enkarterri'); };
 $('info').onclick = () => $('dlg').showModal(); $('ok').onclick = () => $('dlg').close();
 canvas.addEventListener('pointerdown', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } });
@@ -507,7 +514,7 @@ function busLate(t, x, now) {
 }
 async function poll() {
   try {
-    const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = g.notices || []; rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0);
+    const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = (g.notices || []).map(x => ({ ...x, station: x.station && inLang(x.station), text: lang === 'eu' && x.eu || x.text })); rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0);
     const buses = (g.buses || []).filter(x => busById.has(x.n)); busAt = buses.length ? Date.now() : 0; busNow = new Set(buses.map(x => x.n)); const cb = clock(Date.now() - 8000);
     for (const x of buses) { const t = busById.get(x.n); let e = busLate(t, x, cb.min); if (e != null && e < -700) e += 1440; x.lt = e; rt.set(x.n, e >= 2 ? e : 0); }
     drawNotes(); syncTrains(c); for (const o of live.values()) if (o.t.bus) o.mute = !!busAt && !busNow.has(o.t.n) && o.m0 - o.t.s[0][2] > 4;
@@ -528,21 +535,21 @@ async function poll() {
   setTimeout(poll, document.hidden ? 60000 : 15000);
 }
 const c0 = () => clock();
-const KIND = { cut: 'Servicio cortado', delay: 'Retrasos en la línea', access: 'Accesos', info: 'Aviso' }, ORDER = ['cut', 'delay', 'info', 'access'];
-function sinceTxt(iso) { if (!iso) return ''; const d = new Date(iso), n = new Date(), p = v => String(v).padStart(2, '0'), h = `${p(d.getHours())}:${p(d.getMinutes())}`; return d.toDateString() === n.toDateString() ? `Desde las ${h}` : `Desde el ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; }
+const KIND = { cut: _t('Servicio cortado'), delay: _t('Retrasos en la línea'), access: _t('Accesos'), info: _t('Aviso') }, ORDER = ['cut', 'delay', 'info', 'access'];
+function sinceTxt(iso) { if (!iso) return ''; const d = new Date(iso), n = new Date(), p = v => String(v).padStart(2, '0'), h = `${p(d.getHours())}:${p(d.getMinutes())}`; return d.toDateString() === n.toDateString() ? _t('Desde las {0}', h) : _t('Desde el {0}', lang === 'eu' ? `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())}` : `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`); }
 // the line-wide ones and those of your station come first; the rest wait behind a tap
 function drawNotes() {
   const n = $('notes'), k = JSON.stringify(notes) + me + kinds; if (n.dataset.k === k) return; n.dataset.k = k;
   const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x).filter(x => kindOn({ bus: !!x.lines })), here = new Set(busPat.flatMap((p, i) => callAt(i, me) >= 0 ? [p.line] : [])), mine = x => x.lines ? x.lines.some(l => here.has(l)) : towns.get(me).st.length > 0 && (!x.station || towns.get(me).st.some(k => name(k) === x.station)), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
-  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.lines ? `${x.kind === 'cut' ? 'Paradas anuladas' : 'Aviso'} en ${x.lines.join(', ')}` : x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && 'Ver más'].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? 'Ver menos' : 'Ver más'].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
+  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.lines ? _t('{0} en {1}', x.kind === 'cut' ? _t('Paradas anuladas') : _t('Aviso'), x.lines.join(', ')) : x.station ? _t('{0} en {1}', KIND[x.kind], x.station) : KIND[x.kind] || _t('Aviso')), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && _t('Ver más')].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? _t('Ver menos') : _t('Ver más')].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
   // one foldable group per means of transport; its title already says the worst of what is inside
-  const out = [['tren', 'Tren', L.filter(x => mine(x) && !x.lines)], ['bus', 'Bizkaibus', L.filter(x => mine(x) && x.lines)], ['otros', 'Otras estaciones', L.filter(x => !mine(x) && !x.lines && towns.get(me).st.length)]].filter(g => g[2].length).map(([id, title, G]) => {
-    const d = el('details', 'ng ' + G[0].kind), s = el('summary'), t = el('span'); t.append(el('strong', '', title), el('em', '', id === 'otros' ? [...new Set(G.map(x => x.station))].join(', ') : `${G[0].lines ? G[0].kind === 'cut' ? 'Paradas anuladas' : 'Cambios' : KIND[G[0].kind]}${G.length > 1 ? ` y ${G.length - 1} más` : ''}`));
+  const out = [['tren', _t('Tren'), L.filter(x => mine(x) && !x.lines)], ['bus', 'Bizkaibus', L.filter(x => mine(x) && x.lines)], ['otros', _t('Otras estaciones'), L.filter(x => !mine(x) && !x.lines && towns.get(me).st.length)]].filter(g => g[2].length).map(([id, title, G]) => {
+    const d = el('details', 'ng ' + G[0].kind), s = el('summary'), t = el('span'); t.append(el('strong', '', title), el('em', '', id === 'otros' ? [...new Set(G.map(x => x.station))].join(', ') : (k => G.length > 1 ? _t('{0} y {1} más', k, G.length - 1) : k)(G[0].lines ? G[0].kind === 'cut' ? _t('Paradas anuladas') : _t('Cambios') : KIND[G[0].kind])));
     s.innerHTML = icon(G[0].kind === 'cut' || G[0].kind === 'delay' ? 'alert' : 'info'); s.append(t); s.insertAdjacentHTML('beforeend', icon('down')); d.open = store.get('avisos-' + id) === '1'; d.ontoggle = () => store.set('avisos-' + id, d.open ? '1' : '0'); d.append(s, ...G.map(item)); return d;
   });
   n.hidden = !out.length; n.replaceChildren(...out);
 }
-if (FEED) { $('how').textContent = 'La hora es siempre la actual. Trenes y buses siguen los datos en directo de Renfe y de Bizkaibus: posición, retrasos y avisos. Si alguno no envía su posición, va según su horario.'; }
+if (FEED) { $('how').textContent = _t('La hora es siempre la actual. Trenes y buses siguen los datos en directo de Renfe y de Bizkaibus: posición, retrasos y avisos. Si alguno no envía su posición, va según su horario.'); }
 
 // ---------- loop
 // excavation that follows the chosen train through a tunnel, or shows an underground station
@@ -588,13 +595,13 @@ function frame(t) {
   cam.updateMatrixWorld(); renderer.render(scene, cam); pins();
   if (t - tu > 1000) {
     tu = t; tick++; const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
-    if (FEED) { const a = Math.round((Date.now() - gpsAt) / 1000); $('live').classList.toggle('on', a < 180); $('livet').textContent = a < 75 ? 'En directo' : a < 180 ? 'Hace 2 min' : 'Según horario'; }
+    if (FEED) { const a = Math.round((Date.now() - gpsAt) / 1000); $('live').classList.toggle('on', a < 180); $('livet').textContent = a < 130 ? _t('En directo') : a < 180 ? _t('Hace 2 min') : _t('Según horario'); }
     if (sel) { drawDetail(); board(c); } else if (!still && (tab === 'run' || tab === 'here')) draw(); else if (!still && tick % 30 === 0) draw();
   }
 }
 // first pass: whole world at low detail before the curtain lifts
 const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); step(7 / 9 + 2 / 9 * (1 - left / world.tiles.length)); await nextFrame(); }
-setMode('free'); view(false); syncTrains(clock()); setMe(me, false, false); show('here'); if (FEED) poll(); intro.leave(); step(1); say('Salimos'); if (!calm) await new Promise(r => setTimeout(r, 650)); $('load').classList.add('cover'); await new Promise(r => setTimeout(r, calm ? 0 : 420)); intro.stop(); removeEventListener('resize', onSize); resize(); prev = performance.now(); renderer.setAnimationLoop(frame);
+setMode('free'); view(false); syncTrains(clock()); setMe(me, false, false); show('here'); if (FEED) poll(); intro.leave(); step(1); say(_t('Salimos')); if (!calm) await new Promise(r => setTimeout(r, 650)); $('load').classList.add('cover'); await new Promise(r => setTimeout(r, calm ? 0 : 420)); intro.stop(); removeEventListener('resize', onSize); resize(); prev = performance.now(); renderer.setAnimationLoop(frame);
 setTimeout(() => { $('load').classList.add('bye'); document.body.classList.remove('loading'); }, calm ? 0 : 120); setTimeout(() => $('load').remove(), 1500); overview(calm ? 1 : 2400);
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); setTimeout(() => { if (!chosen) pick(); else if (!touched) goMe(3600); }, calm ? 0 : 2900);
 document.addEventListener('visibilitychange', () => { prev = performance.now(); });

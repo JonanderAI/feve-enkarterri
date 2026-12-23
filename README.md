@@ -17,6 +17,7 @@
 - **Viajes.** De un pueblo a otro, mezclando tren y bus, con tus rutas guardadas.
 - **El mapa.** Síguelos de cerca, desde el aire o desde la cabina.
 - **Como una app.** Se instala en el móvil y se abre a pantalla completa.
+- **En castellano y en euskera.** Según el idioma del móvil, y se puede cambiar.
 
 <div align="center"><img src="docs/movil.png" alt="Cuatro pantallas en el móvil: próximas salidas, un tren, un bus y un viaje"></div>
 

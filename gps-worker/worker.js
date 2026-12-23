@@ -38,8 +38,8 @@ export function build(fleet, trips, alerts, now = Date.now() / 1000) {
     const head = plain(text), key = Object.keys(STATIONS).find(k => head.startsWith(k) || head.startsWith('LA ' + k) || head.startsWith('BILBAO LA ' + k)), ours = routes.length > 0 && routes.every(r => LINES.includes(r));
     if (!key && !ours) return [];
     // Basque first, then Spanish, split by // or by a wide gap; the station in capitals goes to its own field
-    const es = (text.includes('//') ? text.split('//') : text.trim().split(/\s{2,}/)).at(-1).trim().replace(/#\w+\s*/g, '').replace(/^[A-ZÁÉÍÓÚÜÑ\s-]{4,}\.\s*/, '');
-    return [{ kind: KINDS.find(k => k[1].test(es))?.[0] || 'info', station: key ? STATIONS[key] : null, text: es, since: alert.activePeriod?.[0]?.start ? new Date(alert.activePeriod[0].start * 1000).toISOString() : null }];
+    const parts = text.includes('//') ? text.split('//') : text.trim().split(/\s{2,}/), tidy = t => t.trim().replace(/#\w+\s*/g, '').replace(/^[A-ZÁÉÍÓÚÜÑ\s-]{4,}\.\s*/, ''), es = tidy(parts.at(-1)), eu = parts.length > 1 ? tidy(parts[0]) : null;
+    return [{ kind: KINDS.find(k => k[1].test(es))?.[0] || 'info', station: key ? STATIONS[key] : null, text: es, eu, since: alert.activePeriod?.[0]?.start ? new Date(alert.activePeriod[0].start * 1000).toISOString() : null }];
   });
   return { at: madridToIso(fleet.fechaActualizacion), trains, cancelled: [...new Set(cancelled)], notices: notices.filter((n, i) => notices.findIndex(m => m.text === n.text) === i) };
 }
@@ -57,15 +57,16 @@ export function read(b) {
 }
 const sub = (m, f) => m?.[f]?.[0] ? read(m[f][0]) : null, str = (m, f) => m?.[f]?.[0] ? text.decode(m[f][0]) : null;
 const entities = b => (read(b)[2] || []).map(read), lineOf = trip => /^trp_(A\d+)_/.exec(trip || '')?.[1];
-// a translated text in Spanish, or the first one there is
-const spanish = m => { const t = (m?.[1] || []).map(read); return str(t.find(x => str(x, 2) === 'es') || t[0], 1) || ''; };
+// a translated text in one language; Spanish falls back to the first one there is
+const said = (m, l) => { const t = (m?.[1] || []).map(read), x = t.find(x => str(x, 2) === l); return x ? str(x, 1) || '' : l === 'es' ? str(t[0], 1) || '' : ''; };
+const flat = t => t.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').replace(/ ?- (Paradas?|Geltoki\w*|\w+tako geralekua\w*) /g, ' $1 ').trim();
 
 export function buildBuses(vehicles, updates, alerts, now = Date.now() / 1000) {
   const next = new Map(); for (const e of entities(updates)) { const u = sub(e, 3), id = str(sub(u, 1), 1), s = sub(u, 2); if (BUS_LINES.includes(lineOf(id)) && s) next.set(id, str(s, 4)); }
   const buses = entities(vehicles).flatMap(e => { const v = sub(e, 4), id = str(sub(v, 1), 1), p = sub(v, 2); if (!p || !BUS_LINES.includes(lineOf(id))) return []; const at = v[5]?.[0] || now; if (now - at > 240) return []; return [{ n: id.slice(4), lat: p[1][0], lon: p[2][0], next: next.get(id) || null }]; });
   const seen = new Map(); if (alerts) for (const e of entities(alerts)) {
     const a = sub(e, 5); if (!a) continue; const lines = (a[5] || []).map(read).map(i => 'A' + (str(i, 2) || '').padStart(4, '0')).filter(l => BUS_LINES.includes(l)); if (!lines.length) continue;
-    const t = spanish(sub(a, 11)).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').replace(/ ?- (Paradas?) /g, ' $1 ').trim(); if (!t) continue; const o = seen.get(t); if (o) o.lines = [...new Set([...o.lines, ...lines])]; else seen.set(t, { kind: /suprimid|anulad|suspendid|sin servicio/i.test(t) ? 'cut' : 'info', station: null, lines: [...new Set(lines)], text: t, since: null });
+    const t = flat(said(sub(a, 11), 'es')); if (!t) continue; const o = seen.get(t); if (o) o.lines = [...new Set([...o.lines, ...lines])]; else seen.set(t, { kind: /suprimid|anulad|suspendid|sin servicio/i.test(t) ? 'cut' : 'info', station: null, lines: [...new Set(lines)], text: t, eu: flat(said(sub(a, 11), 'eu')) || null, since: null });
   }
   return { buses, notices: [...seen.values()] };
 }
