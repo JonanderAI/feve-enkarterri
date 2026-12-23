@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makeTrain, setTrainNight, setDoors } from './trenes.js';
 import { mergeColored } from './mundo.js';
+import { makeBus } from './buses.js';
 
 const GAP = 2.1, LEN = 640;                       // half the distance between tracks, length of the set
 const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
@@ -37,6 +38,8 @@ export function startLoader(renderer) {
 
   const own = makeTrain(3600, 'Balmaseda'), other = makeTrain(2400, 'Santander'), put = (g, x, z, dir) => { const u = g.userData, o = u.len / 2 + .45; u.a.position.set(0, .24, o); u.b.position.set(0, .24, -o); u.b.rotation.y = Math.PI; u.joint.position.y = 2.29; g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; for (const [w, k] of u.wheels) for (const q of w) q.rotation.x = k * z * dir / .4; };
   for (const g of [own, other]) { scene.add(g); for (const x of g.userData.xray) x.visible = false; } setTrainNight(.3);
+  // buses on the road beside the line, one each way
+  const bus = [makeBus('A0651', 'Balmaseda'), makeBus('A0651', 'Bilbao')]; bus.forEach((b, i) => { b.userData.xray[0].visible = false; b.rotation.y = i ? Math.PI : 0; b.position.set(i ? 18.9 : 15.1, -.63, 0); scene.add(b); });
   // brakes into the platform and waits there with the doors open for as long as the map takes
   // the scene has its own clock: if the machine stalls while it builds the map, the trains wait instead of jumping
   const STOP = 8, FROM = -118; let run = true, out = 0, prev = performance.now(), zoom = 0, s = 0, step = 1 / 60;
@@ -44,6 +47,7 @@ export function startLoader(renderer) {
     if (!run) return; const t = performance.now(), raw = Math.min(.05, (t - prev) / 1000); prev = t; step += (raw - step) * .15; const dt = step; s += dt; zoom += (out - zoom) * dt * 2;
     const k = Math.min(1, s / STOP), z = FROM * (1 - k) ** 2; put(own, -GAP, z, 1); setDoors(own, ease((s - STOP - .5) / 1.3), -1);
     const zo = 30 - 1.5 * Math.max(0, s - .6) ** 2; other.visible = zo > -300; put(other, GAP, zo, -1);
+    bus.forEach((b, i) => { const d = i ? 62 - s * 11.5 : -92 + s * 11.8 - 1.5 * Math.max(0, s - 6); b.position.z = d; for (const q of b.userData.wheels[0][0]) q.rotation.x = Math.abs(s * 24) % 6.283; });
     const w = innerWidth, h = innerHeight, tall = w < h, g = 1 - Math.exp(-s / 9), a = .56 - g * .34, e = .25 + g * .06 + zoom * .4, D = (tall ? 104 : 66) * (1 + zoom * .35), y = 2.2, cz = z * .94 + 2;
     cam.aspect = w / h; cam.position.set(Math.sin(a + .35) * Math.cos(e) * D * .62 + 3, y + Math.sin(e) * D, cz + Math.cos(a) * Math.cos(e) * D); cam.setViewOffset(w, h, 0, h * .07, w, h); cam.lookAt(-1, y, cz); cam.updateProjectionMatrix();
     sun.position.set(48, 78, z + 44); sun.target.position.set(0, 0, z); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); requestAnimationFrame(frame);

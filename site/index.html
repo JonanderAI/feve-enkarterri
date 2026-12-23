@@ -3,29 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Horarios FEVE Bilbao, Balmaseda y Karrantza en directo | Feve Enkarterri</title>
-<meta name="description" content="Horarios de los trenes de FEVE entre Bilbao, Zorrotza, Sodupe, Güeñes, Zalla, Balmaseda, Karrantza y Santander. Próximos trenes de tu estación, retrasos y cancelaciones en directo sobre un mapa en 3D.">
+<script>addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.installer=e})</script>
+<title>Trenes y buses de Enkarterri en directo | Transporte Enkarterri</title>
+<meta name="description" content="Trenes de FEVE y Bizkaibus de Enkarterri en directo: Bilbao, Sodupe, Güeñes, Gordexola, Zalla, Balmaseda, Sopuerta, Artzentales y Karrantza. Horarios, retrasos y posición sobre un mapa en 3D.">
 <link rel="canonical" href="https://jonanderai.github.io/feve-enkarterri/">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="author" content="JonanderAI">
 <meta name="theme-color" content="#eef1f5">
-<meta property="og:type" content="website"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Feve Enkarterri">
-<meta property="og:title" content="Horarios FEVE Bilbao, Balmaseda y Karrantza en directo">
-<meta property="og:description" content="Próximos trenes de tu estación, retrasos y cancelaciones en directo, sobre un mapa en 3D.">
+<meta property="og:type" content="website"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Transporte Enkarterri">
+<meta property="og:title" content="Trenes y buses de Enkarterri en directo">
+<meta property="og:description" content="Próximos trenes y buses de tu pueblo, con retrasos y avisos en directo, sobre un mapa en 3D.">
 <meta property="og:url" content="https://jonanderai.github.io/feve-enkarterri/"><meta property="og:image" content="https://jonanderai.github.io/feve-enkarterri/portada.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Un tren de vía estrecha sobre un mapa 3D de Enkarterri">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-48.png" sizes="48x48" type="image/png"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="icono-180.png"><meta name="apple-mobile-web-app-title" content="Feve Enkarterri"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Feve Enkarterri","alternateName":["Horarios FEVE Bilbao Balmaseda","Horarios FEVE Karrantza"],"url":"https://jonanderai.github.io/feve-enkarterri/","description":"Horarios, retrasos y posición en directo de los trenes de vía estrecha entre Bilbao, Balmaseda, Karrantza y Santander. Proyecto no oficial.","applicationCategory":"TravelApplication","operatingSystem":"Web","inLanguage":"es","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"areaServed":{"@type":"Place","name":"Enkarterri, Bizkaia"},"image":"https://jonanderai.github.io/feve-enkarterri/portada.jpg"}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-48.png" sizes="48x48" type="image/png"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="icono-180.png"><meta name="apple-mobile-web-app-title" content="Transporte Enkarterri"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Transporte Enkarterri","alternateName":["Horarios FEVE Bilbao Balmaseda","Horarios Bizkaibus Enkarterri","Horarios FEVE Karrantza"],"url":"https://jonanderai.github.io/feve-enkarterri/","description":"Horarios, retrasos y posición en directo de los trenes de vía estrecha entre Bilbao, Balmaseda, Karrantza y Santander. Proyecto no oficial.","applicationCategory":"TravelApplication","operatingSystem":"Web","inLanguage":"es","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"areaServed":{"@type":"Place","name":"Enkarterri, Bizkaia"},"image":"https://jonanderai.github.io/feve-enkarterri/portada.jpg"}</script>
 <meta name="feve-live" content="https://feve-enkarterri.jonander-alonsoin.workers.dev">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <style>
-:root{color-scheme:light;--ink:#14161a;--ink2:#4d545e;--line:rgba(20,22,26,.1);--soft:rgba(20,22,26,.06);--glass:rgba(252,253,255,.76);--c4:#7c1f63;--c5:#27509b;--ok:#15803d;--late:#b45309;--bad:#be123c;--sh:0 10px 34px rgba(30,40,60,.14);--e:cubic-bezier(.22,1,.36,1)}
+:root{color-scheme:light;--ink:#14161a;--ink2:#4d545e;--line:rgba(20,22,26,.1);--soft:rgba(20,22,26,.06);--glass:#fcfdff;--bus:#3f7d22;--c4:#7c1f63;--c5:#27509b;--ok:#15803d;--late:#b45309;--bad:#be123c;--sh:0 10px 34px rgba(30,40,60,.14);--e:cubic-bezier(.22,1,.36,1)}
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#eef1f5;color:var(--ink);font:500 16px/1.35 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 button,select{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:active{scale:.97}button{transition:scale .15s,background .2s,color .2s}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}[hidden]{display:none!important}
-.glass{background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7);border:1px solid rgba(255,255,255,.8);box-shadow:var(--sh),inset 0 1px 0 rgba(255,255,255,.9)}
+.glass{background:var(--glass);border:1px solid rgba(255,255,255,.8);box-shadow:var(--sh),inset 0 1px 0 rgba(255,255,255,.9)}
 body.loading :is(#bar,#sheet,#pins){visibility:hidden;animation:none}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -39,7 +40,7 @@ body.loading :is(#bar,#sheet,#pins){visibility:hidden;animation:none}
 <style>
 .i{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}.ico{display:inline-block;vertical-align:-.22em}
 /* a touch of tilt-shift: the far and near edges of the model fall out of focus */
-#tilt::before,#tilt::after{content:"";position:fixed;left:0;right:0;height:24%;pointer-events:none;-webkit-backdrop-filter:blur(1.1px);backdrop-filter:blur(1.1px)}#tilt::before{top:0;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}#tilt::after{bottom:0;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000)}body:is(.cab,.lite,.loading) #tilt{display:none}
+#tilt::before,#tilt::after{content:"";position:fixed;left:0;right:0;height:16%;pointer-events:none}#tilt::before{top:0;background:linear-gradient(rgba(238,241,245,.55),transparent)}#tilt::after{bottom:0;background:linear-gradient(transparent,rgba(238,241,245,.35))}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .st,.tr{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;pointer-events:auto;padding:0;display:grid;justify-items:center}
@@ -48,15 +49,14 @@ body.loading :is(#bar,#sheet,#pins){visibility:hidden;animation:none}
 .st em{position:relative;display:flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 7px;border-radius:13px;font-style:normal;background:rgba(255,255,255,.96);color:var(--ink);box-shadow:0 2px 9px rgba(20,26,36,.2)}
 .st em::before{content:"";width:12px;height:12px;border-radius:50%;border:3px solid currentColor}
 .st em::after{content:"";position:absolute;left:50%;top:calc(100% - 1px);width:18px;height:9px;margin-left:-9px;background:inherit;clip-path:path("M0 0H18C13.500 0 12 2.500 10.800 5.800 9.900 8.400 8.100 8.400 7.200 5.800 6 2.500 4.500 0 0 0Z")}
+.dn{min-width:0}.dn strong,.dn em{display:block}.dn em{font-style:normal;font-size:13.5px;font-weight:500;color:var(--ink2);line-height:1.3;margin-top:1px}#mail{margin-bottom:8px}#insth.hot{color:var(--ink);font-weight:600}#kinds{position:fixed;z-index:6;right:14px;top:14px;display:grid;gap:8px}#kinds button{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fcfdff;color:var(--ink2);box-shadow:0 3px 12px rgba(20,26,36,.18);transition:background .25s,color .25s}#kinds button[aria-pressed=true]{background:var(--ink);color:#fff}#kinds button[aria-pressed=false]{color:#98a1ad}#kinds svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}body:is(.cab,.loading) #kinds{display:none}#buses h3{margin:14px 0 2px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink2)}#buses h3+.row{border-top:0}.bi svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linejoin:round;stroke-linecap:round}.st.bs{font-size:12.5px}.st.bs em{height:23px;padding:0 9px 0 6px;gap:5px}.st.bs:not(.me) em::before{width:9px;height:9px;border-width:2.5px;border-radius:3px;color:var(--bus)}
 .st.me{z-index:3;font-size:15px;font-weight:700}.st.me em{height:33px;padding:0 14px 0 10px;gap:8px;border-radius:17px;background:var(--ink);color:#fff;box-shadow:0 5px 16px rgba(20,22,26,.32)}.st.me em::before{width:14px;height:14px;border-width:3.5px}
 @keyframes ring{from{transform:scale(.6);opacity:.9}to{transform:scale(3);opacity:0}}
-.tr b{position:relative;display:grid;place-items:center;width:44px;height:44px;margin-bottom:10px;color:#fff;font-size:13.5px;letter-spacing:-.01em;animation:pop .6s var(--e)}.tr b span{position:relative;font-weight:800}
-.tr .dir{position:absolute;inset:-8px;will-change:transform;filter:drop-shadow(0 3px 5px rgba(20,22,26,.3))}.tr .dir svg{width:100%;height:100%;display:block;overflow:visible}.tr .dir path{fill:var(--k);stroke:#fff;stroke-width:6;paint-order:stroke;stroke-linejoin:round}
-.tr .tip{display:none;position:relative;align-items:center;gap:5px;height:34px;padding:0 5px 0 12px;margin-bottom:11px;border-radius:17px;background:var(--k);color:#fff;font-size:14.5px;font-weight:800;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 3px #fff,0 8px 20px rgba(20,26,36,.3)}
-.tr .tip::before,.tr .tip::after{content:"";position:absolute;left:50%;background:#fff;clip-path:path("M0 0H26C20 0 18 4 16 8.500 14.500 11.600 11.500 11.600 10 8.500 8 4 6 0 0 0Z");width:26px;height:12px;margin-left:-13px;top:calc(100% + 1.500px)}.tr .tip::after{background:var(--k);top:calc(100% - 2px)}
-.dirc{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#fff;color:var(--k)}.dirc svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}.tr.on b{display:none}
-.tr{z-index:2}.tr.far b{margin:0;scale:.68}.tr.far b,.tr b{transition:scale .3s var(--e)}.tr.on{z-index:5}.tr.on .tip{display:flex;animation:pop .45s var(--e)}
-.tr.next b::before{content:"";position:absolute;inset:3px;border-radius:50%;border:2px solid var(--k);animation:ring 2.2s infinite var(--e)}
+.tr b{display:none;width:11px;height:11px;border-radius:50%;background:var(--k);box-shadow:0 0 0 2px #fff,0 2px 5px rgba(20,26,36,.3)}.tr.dot b{display:block}.tr.dot .tip{display:none}
+.tr .tip{display:flex;position:relative;align-items:center;gap:7px;height:30px;padding:0 4px 0 11px;margin-bottom:10px;border-radius:15px;background:var(--k);color:#fff;font-size:13.5px;font-weight:700;border:0;box-shadow:0 0 0 2.5px #fff,0 6px 16px rgba(20,26,36,.28)}
+.tr .tip::before,.tr .tip::after{content:"";position:absolute;left:50%;background:#fff;clip-path:path("M0 0H26C20 0 18 4 16 8.500 14.500 11.600 11.500 11.600 10 8.500 8 4 6 0 0 0Z");width:26px;height:12px;margin-left:-13px;top:calc(100% + 1px)}.tr .tip::after{background:var(--k);top:calc(100% - 2px)}
+.dirc{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;color:var(--k)}.dirc svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.tr{z-index:2}.tr.bus{z-index:1}.tr.dot{z-index:1}.tr.on{z-index:5}.tr.on .tip{height:34px;border-radius:17px;font-size:14.5px;font-weight:800;padding-right:5px;animation:pop .45s var(--e)}.tr.on .dirc{width:25px;height:25px}
 @keyframes pop{from{transform:scale(.3);opacity:0}}
 #bar{position:fixed;z-index:10;top:12px;left:32px;width:346px;height:40px;display:flex;align-items:center;gap:12px;pointer-events:none;text-shadow:0 0 6px #fff,0 0 14px #fff,0 0 2px #fff;animation:down .9s .2s both var(--e)}#bar .ic{pointer-events:auto;margin-right:-10px}#bar svg{filter:drop-shadow(0 0 4px #fff)}
 @keyframes down{from{transform:translateY(-90px)}}
@@ -69,15 +69,15 @@ body.loading :is(#bar,#sheet,#pins){visibility:hidden;animation:none}
 #load{position:fixed;inset:0;z-index:50;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:clamp(56px,11vh,110px) 24px clamp(40px,8vh,80px);--p:0;transition:clip-path 1.1s cubic-bezier(.7,0,.25,1);clip-path:circle(150% at 50% 55%)}
 #load::before{content:"";position:absolute;inset:0;background:#eef1f5;transition:opacity .8s;z-index:-1}#load.on::before{opacity:0}#load.cover::before{opacity:1;transition-duration:.38s}#load.cover>*{opacity:0;transition:opacity .3s}
 #load.bye{clip-path:circle(0% at 50% 55%);pointer-events:none}
-#lbox{width:min(330px,82vw);padding:16px 20px 15px;border-radius:24px;--k:var(--c4)}
-.lr{display:flex;align-items:baseline;justify-content:space-between;gap:12px}#lt{margin:0;font-weight:700;font-size:16px;letter-spacing:-.01em}#lt span{display:inline-block;animation:lin .5s var(--e)}@keyframes lin{from{opacity:0;transform:translateY(8px)}}
-#lp{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1}#lp small{font-size:14px;font-weight:600;letter-spacing:0;margin-left:2px;color:var(--ink2)}
-#lbox .way{margin-top:10px}#lbox .way u{width:calc(var(--p)*100%);transition:width .7s var(--e)}#lbox .way b{left:calc(var(--p)*(100% - 7px));transition:left .7s var(--e)}
+#lbox{width:min(260px,70vw);--k:var(--ink);text-align:center}
+.lr{display:block}#lt{margin:0;font-weight:700;font-size:19px;letter-spacing:-.02em}#lt span{display:inline-block;animation:lin .5s var(--e)}@keyframes lin{from{opacity:0;transform:translateY(8px)}}#lp{display:none}
+#lbar{position:relative;height:5px;margin-top:14px;border-radius:3px;background:rgba(20,22,26,.13);overflow:hidden}#lbar u{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--ink);width:calc(var(--p)*100%);transition:width .7s var(--e)}
 </style>
 <div id="tilt" aria-hidden="true"></div>
-<h1 class="sr">Horarios de los trenes de FEVE entre Bilbao, Balmaseda y Karrantza, en directo</h1>
+<h1 class="sr">Horarios de trenes FEVE y Bizkaibus en Enkarterri, en directo</h1>
 <noscript><p style="position:fixed;inset:40% 24px auto;text-align:center">Los horarios de FEVE entre Bilbao, Sodupe, Balmaseda y Karrantza necesitan JavaScript para mostrarse.</p></noscript>
 <div id="pins"></div>
+<div id="kinds" role="group" aria-label="Qué se ve en el mapa"><button aria-label="Trenes" title="Trenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a3 3 0 0 1 3 3v8.500a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M12 3v8M8.500 14.300v.01M15.500 14.300v.01M8 17.500L6 21M16 17.500l2 3.500"/></svg></button><button aria-label="Buses" title="Buses"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a3 3 0 0 1 3 3v10H4V7a3 3 0 0 1 3-3zM4 12h16M8 14.600v.01M16 14.600v.01M7.500 17v2.500M16.500 17v2.500"/></svg></button></div>
 <header id="bar">
   <time id="clock">--:--</time>
   <div id="live"><u></u><span id="livet">Según horario</span></div>
@@ -119,7 +119,7 @@ option{font-size:16px;font-weight:500;letter-spacing:0;background:#fff;color:#14
 .clk s{margin-right:7px}.clk b{font-weight:700}
 #notes{display:grid;gap:8px;margin:6px 0 4px;font-size:14px}.note{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;padding:12px 14px 12px 12px;border-radius:16px;background:rgba(180,83,9,.08);--n:var(--late)}.note.cut{background:rgba(190,18,60,.08);--n:var(--bad)}.note:is(.access,.info){background:var(--soft);--n:var(--ink2)}
 .note.fold{cursor:pointer}.note.fold p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.note.fold.open p{display:block}
-.nh{color:var(--n);font-size:17px;padding-top:1px}.note strong{display:block;font-weight:700;color:var(--ink)}.note p{margin:2px 0 0;color:var(--ink2);line-height:1.4;text-wrap:pretty}.note small{display:block;margin-top:5px;font-size:13px;color:var(--ink2)}
+.ng{border-radius:16px;background:var(--soft);--n:var(--ink2)}.ng.cut{background:rgba(190,18,60,.08);--n:var(--bad)}.ng.delay{background:rgba(180,83,9,.08);--n:var(--late)}.ng summary{display:flex;align-items:center;gap:11px;padding:10px 14px 10px 12px;cursor:pointer;list-style:none}.ng summary::-webkit-details-marker{display:none}.ng summary>.i:first-child{color:var(--n);font-size:17px}.ng summary span{flex:1;min-width:0}.ng summary strong{display:inline;font-weight:700;margin-right:8px}.ng summary em{font-style:normal;color:var(--ink2)}.ng summary>.i:last-child{transition:transform .3s var(--e)}.ng[open] summary>.i:last-child{transform:rotate(180deg)}.ng .note{background:none;border-radius:0;border-top:1px solid var(--line)}.nh{color:var(--n);font-size:17px;padding-top:1px}.note strong{display:block;font-weight:700;color:var(--ink)}.note p{margin:2px 0 0;color:var(--ink2);line-height:1.4;text-wrap:pretty}.note small{display:block;margin-top:5px;font-size:13px;color:var(--ink2)}
 .more-n summary{display:flex;align-items:center;justify-content:space-between;padding:6px 2px;color:var(--ink2);font-weight:600;cursor:pointer;list-style:none}.more-n summary::-webkit-details-marker{display:none}.more-n summary .i{transition:transform .3s var(--e)}.more-n[open] summary .i{transform:rotate(180deg)}.more-n .note{margin-top:4px}
 .row.gone strong,.row.gone .bd,.off #stops,.off #dbd{opacity:.5}.row.gone strong,.off #stops li span:last-child{text-decoration:line-through}#p-run h3{margin:14px 0 0;padding-top:14px;border-top:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink2)}#p-run h3+.row{border-top:0}
 th.cx,td.cx{color:#a3a9b2;text-decoration:line-through}
@@ -135,7 +135,7 @@ body.lite .glass{-webkit-backdrop-filter:none;backdrop-filter:none;--glass:rgba(
 #dayrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:8px 0 6px;position:relative}#fav{flex:none;display:flex;align-items:center;gap:7px;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);font-weight:600;font-size:14.5px}#fav.on{background:var(--ink);color:#fff;border-color:var(--ink)}#fav.on .i{fill:currentColor}#fav:disabled{opacity:.4}
 #favs{display:grid;gap:6px;margin-bottom:14px}.fv{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px;border-radius:14px;background:var(--soft)}.fv span{flex:1}.fv strong,.fv em{display:block;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fv strong{font-weight:700;font-size:15.5px}.fv em{font-size:13.5px;color:var(--ink2)}.fv b{font-weight:800;font-size:16px;white-space:nowrap}.fv.on{box-shadow:inset 0 0 0 1.5px var(--ink)}.past{opacity:.5}.empty{color:var(--ink2);padding:18px 6px;margin:0}.more{height:44px;width:100%;font-weight:700}
 #dethead{display:flex;align-items:center;gap:10px;padding:12px 20px 0 8px;flex:none}#dethead .ic{margin-right:-6px}#dethead h2{margin:0;flex:1;font-size:21px;line-height:1.12;font-weight:800;letter-spacing:-.03em}
-.views{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 0 6px}.views button{height:40px;padding:0;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.6);font-size:14.5px;font-weight:600;color:var(--ink)}.views button.on{border-color:var(--k);box-shadow:inset 0 0 0 1px var(--k);color:var(--k);font-weight:700}
+.views{display:grid;padding-bottom:4px}.views button{display:flex;align-items:center;gap:13px;padding:9px 2px;text-align:left;border-top:1px solid var(--line);font-size:16px;font-weight:600}.views button:first-child{border-top:0}.views i{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--soft);transition:background .25s,color .25s}.views svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.views small{display:block;font-size:13.5px;font-weight:500;color:var(--ink2)}.views button.on i{background:var(--k);color:#fff}.views button.on span{font-weight:700}.cab .views small{display:none}.cab .views button{padding:5px 2px}
 #state{margin:0 0 14px;font-weight:600}#tele{margin:0 0 14px}.nr{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.nr small{display:block;font-size:14px;color:var(--ink2)}.nr strong{display:block;font-size:19px;font-weight:700;line-height:1.2;letter-spacing:-.015em}.big{font-size:30px;line-height:1;font-weight:800;letter-spacing:-.04em;white-space:nowrap}.big small{display:inline;font-size:15px;letter-spacing:0;font-weight:600;color:inherit;margin-left:3px}.big.go{font-size:19px;line-height:1.3;letter-spacing:-.015em;color:var(--k)}
 #sub{position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 10px;border-radius:18px;background:var(--soft)}#sub::before{content:"";position:absolute;inset:0 auto 0 0;width:33.333%;border-radius:18px;background:var(--ink);transform:translateX(calc(var(--i,0)*100%));transition:transform .4s var(--e)}#sub button{position:relative;height:36px;font-weight:600;font-size:14.5px;color:var(--ink2);transition:color .3s}#sub button[aria-selected=true]{color:#fff}
 #tf div{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}#tf div:last-child{border:0}#tf span{color:var(--ink2)}#tf b{font-weight:700;text-align:right}
@@ -167,7 +167,7 @@ dialog h2{margin:0 0 10px;font-size:25px;letter-spacing:-.03em}dialog p{margin:0
   <button id="grab" aria-label="Agrandar o encoger el panel"></button>
   <div id="list" style="display:contents">
     <nav role="tablist">
-      <button role="tab" data-t="here" aria-selected="true">Aquí</button><button role="tab" data-t="dep" aria-selected="false">Viaje</button><button role="tab" data-t="run" aria-selected="false">Trenes</button><button role="tab" data-t="full" aria-selected="false">Horario</button><button role="tab" data-t="set" aria-selected="false">Ajustes</button>
+      <button role="tab" data-t="here" aria-selected="true">Aquí</button><button role="tab" data-t="dep" aria-selected="false">Viaje</button><button role="tab" data-t="run" aria-selected="false">En ruta</button><button role="tab" data-t="full" aria-selected="false">Horario</button><button role="tab" data-t="set" aria-selected="false">Ajustes</button>
     </nav>
     <div class="pane" id="p-here"><div id="mine"><span id="munder" hidden>Estación subterránea</span><select id="me"></select></div><section id="notes" aria-label="Avisos de Renfe" aria-live="polite" hidden></section><div id="board"></div></div>
     <div class="pane" id="p-dep" hidden>
@@ -177,9 +177,10 @@ dialog h2{margin:0 0 10px;font-size:25px;letter-spacing:-.03em}dialog p{margin:0
     </div>
     <div class="pane" id="p-run" hidden></div>
     <div class="pane" id="p-set" hidden>
-      <h3>Tu estación</h3><p>La web se abre siempre aquí.</p><select id="mine2" aria-label="Tu estación"></select>
+      <h3>Tu pueblo</h3><p>La web se abre siempre aquí.</p><select id="mine2" aria-label="Tu pueblo"></select>
       <div id="inst"><h3>Como una app</h3><p id="insth">Ponla en la pantalla de inicio y ábrela con su icono, a pantalla completa.</p><button id="install" class="line-b">Instalar</button></div>
-      <h3>Sobre esto</h3><p>Hola, soy <a href="https://github.com/JonanderAI" target="_blank" rel="noopener">JonanderAI</a>. Feve Enkarterri es un proyecto personal, hecho por afición para saber a qué hora pasa el tren sin dar vueltas. No es una web oficial ni tiene relación con Renfe o FEVE.</p>
+      <h3>Sobre esto</h3><p>Hola, soy <a href="https://github.com/JonanderAI" target="_blank" rel="noopener">JonanderAI</a>. Transporte Enkarterri es un proyecto personal, hecho por afición para saber a qué hora pasa el tren o el bus sin dar vueltas. No es una web oficial ni tiene relación con Renfe, FEVE o Bizkaibus.</p>
+      <button id="mail" class="line-b">Escríbeme</button>
       <button id="info" class="line-b">Cómo funciona y de dónde salen los datos</button>
       <p class="fine">© 2026 JonanderAI. Todos los derechos reservados.</p>
     </div>
@@ -193,30 +194,30 @@ dialog h2{margin:0 0 10px;font-size:25px;letter-spacing:-.03em}dialog p{margin:0
     <div class="pane still"><p id="state"></p>
       <div id="tele"><div class="nr"><div><small id="tl"></small><strong id="tn"></strong></div><b id="tm" class="big"></b></div><div class="way" id="tw"><u></u><b></b></div><div class="ends" id="te"><span></span><span class="clk"></span></div></div>
       <div id="sub" role="tablist" hidden><button role="tab">Paradas</button><button role="tab">Cámara</button><button role="tab">Datos</button></div>
-      <div id="cams" hidden><div class="views" id="views"><button data-v="both">Llegada</button><button data-v="side">Seguir</button><button data-v="top">Arriba</button><button data-v="cab">Cabina</button></div></div>
+      <div id="cams" hidden><div class="views" id="views"><button data-v="both"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-5.600-6.500-11a6.500 6.500 0 0 1 13 0c0 5.400-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.200"/></svg></i><span>Llegada<small>El vehículo y tu parada a la vez</small></span></button><button data-v="side"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></i><span>Seguir<small>De cerca, a su lado</small></span></button><button data-v="top"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></i><span>Arriba<small>Desde el aire</small></span></button><button data-v="cab"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17V9.500A5.500 5.500 0 0 1 9.500 4h5A5.500 5.500 0 0 1 20 9.500V17zM4 12h16M8 17v3M16 17v3"/></svg></i><span>Cabina<small>Lo que ve quien conduce</small></span></button></div></div>
       <div id="tf" hidden></div>
       <ol id="stops"></ol></div>
   </div>
 </section>
 <dialog id="pick" class="glass">
-  <h2>¿Cuál es tu estación?</h2>
-  <p>La web se abrirá siempre ahí. Se guarda solo en este dispositivo y puedes cambiarla cuando quieras.</p>
+  <h2>¿Cuál es tu pueblo?</h2>
+  <p>La web se abrirá siempre ahí, con sus trenes y sus buses. Se guarda solo en este dispositivo y puedes cambiarla cuando quieras.</p>
   <button id="pgeo" class="cta">Usar mi ubicación</button>
-  <select id="plist" aria-label="Estación"></select>
+  <select id="plist" aria-label="Pueblo"></select>
   <p id="pmsg" role="status"></p>
   <button id="pno">Ahora no</button>
 </dialog>
-<dialog id="chooser" class="glass"><header><h2 id="ctitle" tabindex="-1" autofocus></h2><button id="cx">Cerrar</button></header><input id="cfind" type="search" placeholder="Buscar estación" aria-label="Buscar estación" autocomplete="off"><div id="clist"></div></dialog>
+<dialog id="chooser" class="glass"><header><h2 id="ctitle" tabindex="-1" autofocus></h2><button id="cx">Cerrar</button></header><input id="cfind" type="search" placeholder="Buscar pueblo o parada" aria-label="Buscar pueblo o parada" autocomplete="off"><div id="clist"></div></dialog>
 <dialog id="dlg" class="glass">
   <h2>Cómo funciona</h2>
   <p id="how">La hora es siempre la actual y cada tren va donde le toca según el horario oficial de Renfe. Los retrasos no se ven aquí: míralos en el <a href="https://tiempo-real.renfe.com/" target="_blank" rel="noopener">GPS de Renfe</a>.</p>
   <p><span id="valid">Horarios de Renfe</span>, festivos incluidos. El mapa llega hasta Karrantza; los trenes de Santander siguen en las tablas.</p>
   <p>Relieve, edificios, carreteras y vía son datos reales. En los túneles se abre el terreno para ver el tren por dentro. El relieve está exagerado para que se vea bien y los trenes y los puentes son una recreación. No es una app oficial.</p>
   <p>Líneas C4 (Bilbao La Concordia, Ametzola, Basurto Hospital, Zorrotza, Santa Águeda, Kastrexana, Irauregui, Zaramillo, La Quadra, Sodupe, Artxube, Lambarri, Güeñes, Aranguren, Zalla, Ibarra, La Herrera, Balmaseda) y C5 (Mimetiz, Traslaviña, Artzentales, Villaverde de Trucios, Karrantza y hasta Santander).</p>
-  <p style="font-size:14px">Horarios: Renfe Data. Mapa: © OpenStreetMap, OpenMapTiles, OpenFreeMap. Relieve: Terrain Tiles.</p>
+  <p style="font-size:14px">Horarios: Renfe Data y Open Data Bizkaia (Bizkaibus, CC BY 4.0). Mapa: © OpenStreetMap, OpenMapTiles, OpenFreeMap. Relieve: Terrain Tiles.</p>
   <footer><span></span><button id="ok">Entendido</button></footer>
 </dialog>
-<div id="load" role="status"><div id="lbox" class="glass"><div class="lr"><p id="lt"><span>Cargando horarios</span></p><b id="lp">0<small>%</small></b></div><div class="way"><u></u><b></b></div></div></div>
+<div id="load" role="status"><div id="lbox"><div class="lr"><p id="lt"><span>Cargando horarios</span></p><b id="lp">0<small>%</small></b></div><div id="lbar"><u></u></div></div></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

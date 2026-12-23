@@ -273,5 +273,5 @@ export function makeTrain(type, dest) {
 }
 // side: which side opens, seen from the leading car
 export function setDoors(g, open, side) { const u = g.userData; if (u.open === open) return; u.open = open; for (const [c, f] of [[u.a, 1], [u.b, -1]]) for (const d of c.userData.doors) { const o = side === 0 || d.s === side * f ? open : 0; d.hall.visible = o > .01; for (const q of d.L) { q.position.z = q.userData.z + q.userData.e * o; q.position.x = d.s * (1.285 + Math.min(1, o * 6) * .045); } } }
-export const setDetail = (g, on) => { g.userData.a.userData.fine.visible = g.userData.b.userData.fine.visible = on; };
+export const setDetail = (g, on) => { if (g.userData.bus) { g.userData.fine.visible = on; return; } g.userData.a.userData.fine.visible = g.userData.b.userData.fine.visible = on; };
 export const setTrainNight = v => { for (const k of Object.values(cache)) k.mBody.emissiveIntensity = v; };

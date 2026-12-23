@@ -1,7 +1,9 @@
-// Reads Renfe's public live feeds and serves just this line, with CORS, so the static page can use them.
+// Reads the public live feeds of Renfe and Bizkaibus and serves just the lines of the page, with CORS.
 const FLEET = 'https://tiempo-real.renfe.com/renfe-visor/flota.json';
 const TRIPS = 'https://gtfsrt.renfe.com/trip_updates.json';
 const ALERTS = 'https://gtfsrt.renfe.com/alerts.json';
+const BUS = 'https://ctb-gtfs-rt.s3.eu-south-2.amazonaws.com/bizkaibus-';
+const BUS_LINES = ['A0651', 'A0652', 'A0653', 'A0654', 'A3323', 'A3334', 'A3341', 'A3342', 'A3343'];
 const CORS = { 'access-control-allow-origin': '*' };
 const LINES = ['C4', 'C5'];
 const TRIP = /^60\d{2}[A-Z](\d+)(C4|C5)$/;       // 60 = Bilbao; the train number sits between the date code and the line
@@ -42,13 +44,43 @@ export function build(fleet, trips, alerts, now = Date.now() / 1000) {
   return { at: madridToIso(fleet.fechaActualizacion), trains, cancelled: [...new Set(cancelled)], notices: notices.filter((n, i) => notices.findIndex(m => m.text === n.text) === i) };
 }
 
+// ---------- GTFS-Realtime: a protocol buffer read as { field: [values] }, nested messages on demand
+const text = new TextDecoder();
+export function read(b) {
+  const o = {}; let i = 0; const varint = () => { let v = 0, m = 1, c; do { c = b[i++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; };
+  while (i < b.length) {
+    const k = varint(), f = Math.floor(k / 8), w = k & 7; let v;
+    if (w === 0) v = varint(); else if (w === 2) { const n = varint(); v = b.subarray(i, i + n); i += n; } else if (w === 5) { v = new DataView(b.buffer, b.byteOffset + i, 4).getFloat32(0, true); i += 4; } else if (w === 1) { v = new DataView(b.buffer, b.byteOffset + i, 8).getFloat64(0, true); i += 8; } else throw new Error('Bad protobuf');
+    (o[f] ||= []).push(v);
+  }
+  return o;
+}
+const sub = (m, f) => m?.[f]?.[0] ? read(m[f][0]) : null, str = (m, f) => m?.[f]?.[0] ? text.decode(m[f][0]) : null;
+const entities = b => (read(b)[2] || []).map(read), lineOf = trip => /^trp_(A\d+)_/.exec(trip || '')?.[1];
+// a translated text in Spanish, or the first one there is
+const spanish = m => { const t = (m?.[1] || []).map(read); return str(t.find(x => str(x, 2) === 'es') || t[0], 1) || ''; };
+
+export function buildBuses(vehicles, updates, alerts, now = Date.now() / 1000) {
+  const next = new Map(); for (const e of entities(updates)) { const u = sub(e, 3), id = str(sub(u, 1), 1), s = sub(u, 2); if (BUS_LINES.includes(lineOf(id)) && s) next.set(id, str(s, 4)); }
+  const buses = entities(vehicles).flatMap(e => { const v = sub(e, 4), id = str(sub(v, 1), 1), p = sub(v, 2); if (!p || !BUS_LINES.includes(lineOf(id))) return []; const at = v[5]?.[0] || now; if (now - at > 240) return []; return [{ n: id.slice(4), lat: p[1][0], lon: p[2][0], next: next.get(id) || null }]; });
+  const seen = new Map(); if (alerts) for (const e of entities(alerts)) {
+    const a = sub(e, 5); if (!a) continue; const lines = (a[5] || []).map(read).map(i => 'A' + (str(i, 2) || '').padStart(4, '0')).filter(l => BUS_LINES.includes(l)); if (!lines.length) continue;
+    const t = spanish(sub(a, 11)).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').replace(/ ?- (Paradas?) /g, ' $1 ').trim(); if (!t) continue; const o = seen.get(t); if (o) o.lines = [...new Set([...o.lines, ...lines])]; else seen.set(t, { kind: /suprimid|anulad|suspendid|sin servicio/i.test(t) ? 'cut' : 'info', station: null, lines: [...new Set(lines)], text: t, since: null });
+  }
+  return { buses, notices: [...seen.values()] };
+}
+
+const getBus = async name => { const r = await fetch(`${BUS}${name}.pb`, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error(`Bizkaibus ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 15, cacheEverything: true } }); if (!r.ok) throw new Error(`Renfe ${r.status}`); return r.json(); };
 
 export default {
   async fetch() {
     try {
-      const [fleet, trips, alerts] = await Promise.all([get(FLEET), get(TRIPS).catch(() => null), get(ALERTS).catch(() => null)]);
-      return Response.json(build(fleet, trips, alerts), { headers: { ...CORS, 'cache-control': 'public, max-age=10' } });
+      const [fleet, trips, alerts, bus] = await Promise.all([get(FLEET).catch(() => null), get(TRIPS).catch(() => null), get(ALERTS).catch(() => null), Promise.all([getBus('vehicle-positions'), getBus('trip-updates'), getBus('service-alerts').catch(() => null)]).then(b => buildBuses(...b)).catch(() => null)]);
+      if (!fleet && !bus) throw new Error('No live feed answers');
+      const out = fleet ? build(fleet, trips, alerts) : { at: new Date().toISOString(), trains: [], cancelled: [], notices: [] };
+      if (bus) { out.buses = bus.buses; out.notices.push(...bus.notices); }
+      return Response.json(out, { headers: { ...CORS, 'cache-control': 'public, max-age=10' } });
     } catch (e) {
       return Response.json({ error: e.message }, { status: 502, headers: CORS });
     }

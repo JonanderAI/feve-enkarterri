@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
+import { makeBus, setBusDoors, setBusEnv } from './buses.js';
 import { startLoader } from './loader.js';
-import { RELIEF, World, Track, buildRailway, breathe } from './mundo.js';
+import { RELIEF, World, Track, buildRailway, breathe, mergeColored } from './mundo.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeTrain, setTrainNight, setEnv, setDoors, setDetail } from './trenes.js';
 
@@ -19,18 +20,18 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 catch (e) { $('lt').textContent = 'Este navegador no tiene activado WebGL, necesario para el mapa 3D.'; throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
-{ const p = new THREE.PMREMGenerator(renderer); setEnv(p.fromScene(new RoomEnvironment(), .04).texture); p.dispose(); }
+{ const p = new THREE.PMREMGenerator(renderer); const e = p.fromScene(new RoomEnvironment(), .04).texture; setEnv(e); setBusEnv(e); p.dispose(); }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6)); renderer.setSize(innerWidth, innerHeight, false);
 const onSize = () => renderer.setSize(innerWidth, innerHeight, false); addEventListener('resize', onSize);
 const intro = startLoader(renderer); $('load').classList.add('on');
 
 // ---------- data
-const files = ['horarios', 'via', 'terreno', 'mapa', 'edificios'], label = ['Cargando horarios', 'Tendiendo la vía', 'Levantando montes', 'Trazando carreteras', 'Construyendo pueblos'];
+const files = ['horarios', 'via', 'terreno', 'mapa', 'edificios', 'buses', 'lejos'], label = ['Cargando horarios', 'Tendiendo la vía', 'Levantando montes', 'Trazando carreteras', 'Construyendo pueblos', 'Sacando los buses'];
 const data = {}; let done = 0;
 let shown = 0, aim = 0; const say = t => { if ($('lt').textContent !== t) $('lt').replaceChildren(el('span', '', t)); };
 const step = n => { aim = n; $('load').style.setProperty('--p', n); }, count = setInterval(() => { if (!$('lp')) return clearInterval(count); if (shown < aim * 100) { shown = Math.min(aim * 100, shown + Math.max(.6, (aim * 100 - shown) * .16)); $('lp').firstChild.data = Math.round(shown); } }, 40); step(0);
 try {
-  await Promise.all(files.map(async (f, i) => { const r = await fetch(`data/${f}.json`); if (!r.ok) throw new Error(f); data[f] = await r.json(); done++; step(done / 7); say(label[Math.min(done, 4)]); }));
+  await Promise.all(files.map(async (f, i) => { const r = await fetch(`data/${f}.json`); if (!r.ok) throw new Error(f); data[f] = await r.json(); done++; step(done / 9); say(label[Math.min(done, 5)]); }));
 } catch (e) { $('lt').textContent = 'No se han podido cargar los datos. Recarga la página.'; throw e; }
 
 // ---------- time (always Europe/Madrid)
@@ -43,11 +44,32 @@ const prevDay = d => days[days.indexOf(d) - 1];
 const dayLabel = d => { const t = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6), 12); return t.toLocaleDateString('es-ES', { weekday: 'long' }).replace(/^./, c => c.toUpperCase()) + ' ' + t.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 // train record: {n, l, s:[[stop,arr,dep]]}
 const pats = H.pats.map(p => p.map(([n, l, s]) => ({ n, l, s, badge: l === 'B' ? 'C4' : 'C5', color: l === 'B' ? 'var(--c4)' : 'var(--c5)', dest: name(s.at(-1)[0] === '05485' ? '05483' : s.at(-1)[0]), orig: name(s[0][0]) })));
+// ---------- buses: same record as a train, plus the distance of every stop along its road
+const BUS = data.buses, bkey = id => 'b' + id; for (const id in BUS.st) H.st[bkey(id)] = BUS.st[id];
+const busPat = BUS.pats.map(([sh, line, dest, st, D]) => ({ sh, line, dest, st: st.map(bkey), D })), busById = new Map(), busSv = {};
+for (const k in BUS.trips) busSv[k] = BUS.trips[k].map(([n, p, f, m0]) => { const P = busPat[p], t = { n, p, l: 'p' + p, bus: true, badge: P.line, color: 'var(--bus)', dest: P.dest, orig: name(P.st[0]), D: P.D, s: P.st.map((q, i) => { const v = BUS.prof[f][i], a = m0 + (v[0] ?? v) / 60, b = m0 + (v[1] ?? v[0] ?? v) / 60; return [q, a, b]; }) }; busById.set(n, t); return t; }).sort((a, b) => a.s[0][2] - b.s[0][2]);
+const busDay = {}, busesOn = d => busDay[d] ??= (BUS.cal[d] || []).flatMap(k => busSv[k]);
+// a town is what you choose: its stations and every bus stop around them. Its key is the main station, or its first stop
+const towns = new Map(), townOf = {}; {
+  const SAME = { '13206': '05451', '05455': '05451' }, add = (k, n, st) => { const t = { k, n, st, ids: [...st] }; towns.set(k, t); for (const q of st) townOf[q] = k; return t; }, by = n => [...towns.values()].find(t => t.n === n), far = {};
+  for (const s of new Set([...H.B, ...H.S])) { const n = name(s), into = SAME[s] || (n === 'Mimetiz' ? by('Zalla')?.k : n === 'La Calzada' ? by('Balmaseda')?.k : null); if (into) { towns.get(into).st.push(s); towns.get(into).ids.push(s); townOf[s] = into; } else add(s, n === 'Bilbao La Concordia' ? 'Bilbao' : n.replace(' Zorrozgoiti', '').replace('Villaverde de Trucios', 'Villaverde'), [s]); }
+  for (const id in BUS.st) { const k = bkey(id), [, x, z, w] = H.st[k]; let b = 1100, q = null; for (const s in townOf) if (s[0] !== 'b') { const e = Math.hypot(H.st[s][1] - x, H.st[s][2] - z); if (e < b) { b = e; q = townOf[s]; } } q ??= by(w)?.k; if (q) { towns.get(q).ids.push(k); townOf[k] = q; } else (far[w] ||= []).push(k); }
+  for (const w in far) add(far[w][0], w, []).ids.push(...far[w]); for (const w in far) for (const k of far[w]) townOf[k] = far[w][0];
+  for (const t of towns.values()) { const c = t.st.length ? H.st[t.k] : [0, ...[1, 2].map(i => t.ids.reduce((a, k) => a + H.st[k][i], 0) / t.ids.length)], e = k => Math.hypot(H.st[k][1] - c[1], H.st[k][2] - c[2]); t.ids = [...t.st, ...t.ids.filter(k => k[0] === 'b').sort((a, b) => e(a) - e(b))]; t.c = c; t.main = t.ids[0]; t.bus = t.ids.some(k => k[0] === 'b'); }
+}
+const idsOf = s => towns.get(townOf[s]).ids, townName = s => towns.get(townOf[s]).n;
+// where a bus pattern calls at a place: the closest of its stops
+const callMemo = {}, callAt = (p, s) => { const k = p + s; if (k in callMemo) return callMemo[k]; for (const id of idsOf(s)) { const i = busPat[p].st.indexOf(id); if (i >= 0) return callMemo[k] = i; } return callMemo[k] = -1; };
+const callOf = (t, s) => { if (t.bus) return callAt(t.p, s); const T = towns.get(townOf[s]).st; for (const k of T) { const i = t.s.findIndex(q => q[0] === k); if (i >= 0) return i; } return -1; };
+// what the map and the lists show: trains, buses or both, and only the lines that call at your town
+let kinds = store.get('ver') || 'ambos'; const kindOn = t => kinds === 'ambos' || kinds === (t.bus ? 'bus' : 'tren'), servMemo = {};
+const lineId = t => t.bus ? t.badge : t.l, serves = s => servMemo[s] ??= new Set([...busPat.filter((p, i) => callAt(i, s) >= 0).map(p => p.line), ...pats.flat().filter(t => towns.get(townOf[s]).st.some(k => t.s.some(q => q[0] === k))).map(t => t.l)]);
+const visible = t => kindOn(t) && serves(me).has(lineId(t));
 const rt = new Map(); let gone = new Set(), notes = [];      // live: delay per train, cancelled trains, notices
 const lateOf = (t, d) => d === today0() ? rt.get(t.n) || 0 : 0, isGone = (t, d) => gone.has(t.n) && d === today0(), today0 = () => clock().day;
 const trainsOn = d => H.cal[d] == null ? [] : pats[H.cal[d]];
 function running(c) {
-  const o = []; for (const [d, off] of [[c.day, 0], [prevDay(c.day), 1440]]) for (const t of trainsOn(d)) { if (off === 0 && gone.has(t.n)) continue; const m = c.min + off; if (m >= t.s[0][2] - 3 && m <= t.s.at(-1)[1] + 1.2 + Math.max(live.get(t.n + d)?.late || 0, off ? 0 : rt.get(t.n) || 0)) o.push([t, m, t.n + d]); }
+  const o = []; for (const [d, off] of [[c.day, 0], [prevDay(c.day), 1440]]) for (const t of [...trainsOn(d), ...busesOn(d)]) { if (off === 0 && gone.has(t.n)) continue; const m = c.min + off; if (m >= t.s[0][2] - 3 && m <= t.s.at(-1)[1] + 1.2 + Math.max(live.get(t.n + d)?.late || 0, off ? 0 : rt.get(t.n) || 0)) o.push([t, m, t.n + d]); }
   return o;
 }
 
@@ -57,35 +79,50 @@ const cam = new THREE.PerspectiveCamera(42, 1, 1, 200000);
 const sun = new THREE.DirectionalLight(0xffe2ba, 3), hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a9078, 1.5);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6; scene.add(sun, sun.target, hemi);
 for (const T of [data.via.B.p, data.via.S.p, ...data.via.x]) for (const p of T) p[2] *= RELIEF;
-await breathe(); const world = new World(scene, data); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
+await breathe(); const world = new World(scene, data); world.makeFar(data.lejos); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
 const TB = new Track(data.via.B.p, data.via.B.s, data.via.B.len), TS = new Track(data.via.S.p, data.via.S.s, data.via.S.len), tracks = { B: TB, S: TS };
 let split = 0; while (Math.hypot(TB.p[split][0] - TS.p[split][0], TB.p[split][1] - TS.p[split][1]) < 8) split++;
 world.lines = [TB.p, TS.p];
 const UNDER = new Set(['13206', '05455']);      // Ametzola and Basurto Hospital platforms are below street level
 await breathe(); const rails = await buildRailway(world, [TB, TS], split, [H.B, H.S].map(L => L.map(s => [s, name(s)])), [data.via.B, data.via.S, data.via.x], UNDER);
+// roads as tracks: resampled, rounded at the corners, on the right-hand lane and at the height of the asphalt
+const decode = a => { const o = [[a[0] / 10, a[1] / 10]]; for (let i = 2, x = a[0], z = a[1]; i < a.length; i += 2) o.push([(x += a[i]) / 10, (z += a[i + 1]) / 10]); return o; }, roadMemo = {};
+function roadTrack(sh) {
+  if (roadMemo[sh]) return roadMemo[sh]; const q = decode(BUS.sh[sh]), c = [0]; for (let i = 1; i < q.length; i++) c.push(c[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
+  const L = c.at(-1), n = Math.round(L / 5); let p = [], j = 0; for (let i = 0; i <= n; i++) { const d = i / n * L; while (j < q.length - 2 && c[j + 1] < d) j++; const f = clamp((d - c[j]) / (c[j + 1] - c[j] || 1), 0, 1); p.push([lerp(q[j][0], q[j + 1][0], f), lerp(q[j][1], q[j + 1][1], f)]); }
+  const soft = (P, k, N) => { for (let r = 0; r < N; r++) for (let i = 1, a = P[0][k]; i < n; i++) { const b = P[i][k]; P[i][k] = b * .5 + (a + P[i + 1][k]) * .25; a = b; } }; soft(p, 0, 4); soft(p, 1, 4);
+  const o = p.map((v, i) => { const a = p[Math.max(0, i - 2)], b = p[Math.min(n, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = v[0] - (b[1] - a[1]) / l * 1.9, z = v[1] + (b[0] - a[0]) / l * 1.9; return [x, z, world.roadY(x, z), 0]; }); soft(o, 2, 3); for (const v of o) v[2] += .05;
+  return roadMemo[sh] = new Track(o, [], L);
+}
+const inMap = v => v.x > (world.x0 + .1) * 2048 && v.x < (world.x0 + world.nx - .1) * 2048 && v.z > (world.y0 + .1) * 2048 && v.z < (world.y0 + world.ny - .1) * 2048;
 // side of the train that faces the platform: 1 or -1 along increasing track index, 0 for both
 const doorSide = { B: {}, S: {} }; for (const [l, L] of [['B', H.B], ['S', H.S]]) data.via[l].pl.forEach(([lo, hi], i) => { doorSide[l][L[i]] = UNDER.has(L[i]) ? 0 : lo < -2.2 && hi <= 2.2 ? -1 : 1; });
 const stopD = { B: Object.fromEntries(H.B.map((s, i) => [s, TB.sd[i]])), S: Object.fromEntries(H.S.map((s, i) => [s, TS.sd[i]])) };
 
 // far-view route ribbons, constant screen width
 const MAXT = 14, trail = { value: Array.from({ length: MAXT }, () => new THREE.Vector2(-1e6, 0)) }, reveal = { value: 0 };
-const ribbons = [[TS, 0x27509b, split - 1], [TB, 0x7c1f63, 0]].map(([T, color, s0]) => {
+const still0 = { value: Array.from({ length: MAXT }, () => new THREE.Vector2(-1e6, 0)) }, ribbonOf = ([T, color, s0, skip = 1]) => {
   const p = [], sd = [], ix = [], dd = []; let o = 0;
-  for (let i = s0; i < T.p.length; i++) { const a = T.p[Math.max(0, i - 1)], b = T.p[Math.min(T.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (const k of [-1, 1]) { p.push(T.p[i][0], T.p[i][2] + 3, T.p[i][1]); sd.push(-(b[1] - a[1]) / l * k, (b[0] - a[0]) / l * k); dd.push(i * T.step); } if (o) ix.push(o - 2, o - 1, o, o - 1, o + 1, o); o += 2; }
+  for (let i = s0; i < T.p.length; i += skip) { const a = T.p[Math.max(0, i - 1)], b = T.p[Math.min(T.p.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (const k of [-1, 1]) { p.push(T.p[i][0], T.p[i][2] + 3, T.p[i][1]); sd.push(-(b[1] - a[1]) / l * k, (b[0] - a[0]) / l * k); dd.push(i * T.step); } if (o) ix.push(o - 2, o - 1, o, o - 1, o + 1, o); o += 2; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('sd', new THREE.Float32BufferAttribute(sd, 2)); g.setAttribute('dd', new THREE.Float32BufferAttribute(dd, 1)); g.setIndex(ix);
-  const m = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(color) }, a: { value: 1 }, px: { value: 1 }, len: { value: 900 }, tr: trail, rv: reveal }, transparent: true, depthTest: false, side: THREE.DoubleSide,
+  const m = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(color) }, a: { value: 1 }, px: { value: 1 }, len: { value: 900 }, tr: T === TS || T === TB ? trail : still0, rv: T === TS || T === TB ? reveal : { value: 1e9 } }, transparent: true, depthTest: false, side: THREE.DoubleSide,
     vertexShader: 'attribute vec2 sd;attribute float dd;uniform float px;varying float vD;void main(){vD=dd;vec4 v=modelViewMatrix*vec4(position,1.);float w=max(.24,-v.z*px);gl_Position=projectionMatrix*modelViewMatrix*vec4(position+vec3(sd.x,0.,sd.y)*w,1.);}',
     fragmentShader: `uniform vec3 c;uniform float a,len,rv;uniform vec2 tr[${MAXT}];varying float vD;void main(){if(vD>rv)discard;float g=0.;for(int i=0;i<${MAXT};i++){float q=(tr[i].x-vD)*tr[i].y;if(q>0.&&q<len)g=max(g,pow(1.-q/len,1.6));}gl_FragColor=vec4(mix(c,vec3(1.,.72,.2),g*.9),max(a,g));\n#include <colorspace_fragment>\n}` });
   const r = new THREE.Mesh(g, m); r.frustumCulled = false; r.renderOrder = 5; r.userData.s = T === TS; scene.add(r); return r;
-});
+}, ribbons = [[TS, 0x27509b, split - 1], [TB, 0x7c1f63, 0]].map(ribbonOf);
+ribbons[0].userData.show = () => kinds !== 'bus' && serves(me).has('S'); ribbons[1].userData.show = () => kinds !== 'bus' && (serves(me).has('B') || serves(me).has('S'));
+// from afar, the roads your buses take, laid one at a time so nothing stutters
+const lineRib = new Map(), linePats = {}; busPat.forEach((p, i) => { const k = p.line + p.dest; if (!(k in linePats) || busPat[linePats[k]].D.at(-1) < p.D.at(-1)) linePats[k] = i; });
+function busLines() { for (const k in linePats) { const i = linePats[k], p = busPat[i]; if (lineRib.has(i) || !serves(me).has(p.line)) continue; const r = ribbonOf([roadTrack(p.sh), 0x4c8a2b, 0, 5]); r.userData.thin = .7; r.renderOrder = 4; r.userData.show = () => !sel && kinds !== 'tren' && serves(me).has(p.line); ribbons.push(r); lineRib.set(i, r); return; } }
+let busRib = null; function busRoute(t) { if (busRib) { scene.remove(busRib); busRib.geometry.dispose(); busRib.material.dispose(); ribbons.splice(ribbons.indexOf(busRib), 1); busRib = null; } if (t) { busRib = ribbonOf([tracks[t.l] ||= roadTrack(busPat[t.p].sh), 0x4c8a2b, 0]); ribbons.push(busRib); } }
 
-const ctl = new MapControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = .09; ctl.maxPolarAngle = 1.5; ctl.minDistance = 14; ctl.maxDistance = 96000; ctl.zoomToCursor = true;
+const ctl = new MapControls(cam, canvas); ctl.enableDamping = true; ctl.dampingFactor = .09; ctl.maxPolarAngle = 1.5; ctl.minDistance = 14; ctl.maxDistance = 62000; ctl.zoomToCursor = true;
 
 // ---------- light: one fixed studio sun, so the model reads the same at any hour
 sun.color.set('#fffaf2'); sun.intensity = 2.15; hemi.color.set('#f3f7ff'); hemi.groundColor.set('#c3c8d2'); hemi.intensity = 2.25; scene.background.set('#eef1f5'); scene.fog.color.copy(scene.background); world.fogMix.value.copy(scene.background).convertLinearToSRGB();
 const SUN = new THREE.Vector3(-.62, .74, .5).normalize(); let glowIn = .12;
 function light(dist) {
-  sun.position.copy(ctl.target).addScaledVector(SUN, 6000); sun.target.position.copy(ctl.target); scene.fog.near = Math.max(3500, dist * .95); scene.fog.far = Math.max(17000, dist * 1.9);
+  sun.position.copy(ctl.target).addScaledVector(SUN, 6000); sun.target.position.copy(ctl.target); scene.fog.near = Math.max(9000, dist * 1.25); scene.fog.far = Math.max(60000, dist * 3.4);
   const s = clamp(dist * 1.05, 90, 5200), c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 100; c.far = 14000; c.updateProjectionMatrix(); sun.shadow.normalBias = clamp(s / 900, .08, 3);
   glowIn += ((live.get(sel)?.tun ? 1 : .12) - glowIn) * .12; setTrainNight(glowIn);
 }
@@ -93,10 +130,10 @@ function light(dist) {
 // ---------- train motion
 const ease = u => { const a = .16, v = 1 / (1 - a); return u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (u - a / 2); };
 function where(t, m) {                         // position along its track at minute m
-  const s = t.s, D = stopD[t.l]; let i = 0; while (i < s.length - 1 && m >= s[i + 1][1] - (s[i + 1][1] === s[i + 1][2] ? .35 : 0)) i++;
-  const nx = s[i + 1], d0 = D[s[i][0]];
-  if (!nx || m <= s[i][2]) return { i, stop: true, d: d0, d1: nx ? D[nx[0]] : null, v: 0 };
-  const a = s[i][2], b = nx[1] - (nx[1] === nx[2] ? .35 : 0), u = clamp((m - a) / Math.max(.2, b - a), 0, 1), d1 = D[nx[0]];
+  const s = t.s, D = stopD[t.l], at = k => t.bus ? t.D[k] : D[s[k][0]]; let i = 0; while (i < s.length - 1 && m >= s[i + 1][1] - (s[i + 1][1] === s[i + 1][2] ? .35 : 0)) i++;
+  const nx = s[i + 1], d0 = at(i);
+  if (!nx || m <= s[i][2]) return { i, stop: true, d: d0, d1: nx ? at(i + 1) : null, v: 0 };
+  const a = s[i][2], b = nx[1] - (nx[1] === nx[2] ? .35 : 0), u = clamp((m - a) / Math.max(.2, b - a), 0, 1), d1 = at(i + 1);
   if (d0 == null || d1 == null) return { i, stop: false, d: null, d1: null };
   const d = lerp(d0, d1, ease(u)), dd = lerp(d0, d1, ease(Math.min(1, u + .004)));
   return { i, stop: false, d, d1, v: Math.abs(dd - d) / (.004 * Math.max(.2, b - a)) * .06 };
@@ -104,7 +141,14 @@ function where(t, m) {                         // position along its track at mi
 const live = new Map(), trainRoot = new THREE.Group(); scene.add(trainRoot);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), V = new THREE.Vector3();
 const head = new THREE.SpotLight(0xfff0cc, 0, 260, .32, .6, 1.1); scene.add(head, head.target);
+function placeBus(o) {
+  const T = tracks[o.t.l], u = o.g.userData, sc = o.scale, D0 = clamp(o.w.d, 6 * sc, T.len - 6 * sc); for (const w of u.wheels[0][0]) w.rotation.x = o.w.d / .48 % 6.2832;
+  T.at(D0 + 3.3 * sc, A); T.at(D0 - 2.55 * sc, B); V.subVectors(A, B); const l = Math.hypot(V.x, V.z) || 1; u.a.position.lerpVectors(B, A, 2.55 / 5.85); u.a.scale.setScalar(sc); u.a.rotation.set(-Math.atan2(V.y, l), Math.atan2(V.x, V.z), 0, 'YXZ');
+  { const s = o.t.s[o.w.i], want = o.w.stop && ((s[2] - o.m) * 60 > 4 || o.w.i === o.t.s.length - 1) ? 1 : 0; o.door = clamp((o.door || 0) + Math.sign(want - (o.door || 0)) * dtF * .9, 0, 1); setBusDoors(o.g, o.door * o.door * (3 - 2 * o.door)); }
+  o.pos.copy(u.a.position); o.yaw = Math.atan2(V.x, V.z);
+}
 function place(o) {
+  if (o.t.bus) return placeBus(o);
   for (const [w, k] of o.g.userData.wheels) for (const q of w) q.rotation.x = k * o.dir * o.w.d / .4 % 6.2832;
   const T = tracks[o.t.l], u = o.g.userData, sc = o.scale, gap = (u.len / 2 + .45) * sc, dir = o.dir;
   const D0 = clamp(o.w.d, gap * 2, T.len - gap * 2);
@@ -122,46 +166,52 @@ function syncTrains(c) {
   for (const [t, m, id] of running(c)) {
     seen.add(id); let o = live.get(id);
     if (!o) {
-      o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
-      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip glass'); const b = el('b'); b.innerHTML = '<i class="dir"><svg viewBox="-30 -30 60 60"><path d="M25.2 -2.6Q28 0 25.2 2.6L12.2 14.1A18.6 18.6 0 1 1 12.2 -14.1Z"/></svg></i>'; o.arrow = b.firstChild; b.append(el('span', '', t.badge)); p.append(o.tip, b); p.setAttribute('aria-label', `Tren ${t.n} a ${t.dest}`); p.onclick = () => select(id); $('pins').append(p);
+      if (t.bus) tracks[t.l] ||= roadTrack(busPat[t.p].sh);
+      o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: t.bus ? makeBus(t.badge, t.dest) : makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
+      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip glass'); const b = el('b'); o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; p.append(o.tip, b); p.setAttribute('aria-label', t.bus ? `Bus ${t.badge} a ${t.dest}` : `Tren ${t.n} a ${t.dest}`); p.onclick = () => select(id); $('pins').append(p);
     }
-    if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
-    o.on = w.d != null; o.g.visible = o.on && (!sel || sel === id);
-    if (o.on) { tracks[t.l].at(w.d, V); const k = clamp((V.distanceTo(cam.position) / 260) ** .5, 1, 4.5); o.scale = mode === 'cab' ? 1 : k; setDetail(o.g, V.distanceTo(cam.position) / k < 420); place(o); o.tun = tracks[t.l].kind(w.d) === 1; for (const x of o.g.userData.xray) x.visible = !(mode === 'cab' && sel === id); }
+    if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
+    o.on = w.d != null && (!t.bus || inMap(tracks[t.l].at(w.d, V))); o.vis = sel === id || !sel && visible(t); o.g.visible = o.on && o.vis;
+    if (o.on) { tracks[t.l].at(w.d, V); const k = clamp((V.distanceTo(cam.position) / 260) ** .5, 1, t.bus ? 3 : 4.5); o.scale = mode === 'cab' ? 1 : k; setDetail(o.g, V.distanceTo(cam.position) / k < 420); place(o); o.tun = tracks[t.l].kind(w.d) === 1; for (const x of o.g.userData.xray) x.visible = !(mode === 'cab' && sel === id); }
   }
-  for (const [id, o] of live) if (!seen.has(id)) { trainRoot.remove(o.g); o.pin.remove(); live.delete(id); if (sel === id) deselect(); }
+  for (const [id, o] of live) if (!seen.has(id)) { trainRoot.remove(o.g); if (o.t.bus) o.g.userData.fine.traverse(q => { if (q.material?.map) { q.material.map.dispose(); q.material.dispose(); q.geometry.dispose(); } }); o.pin.remove(); live.delete(id); if (sel === id) deselect(); }
 }
 
 // ---------- pins
 const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)])].map((s, i) => {
-  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st'); const em = el('em', '', name(s)); b.append(em, el('i')); b.onclick = () => { setMe(s); show('here'); }; $('pins').append(b);
+  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st'); const em = el('em', '', name(s)); b.append(em, el('i')); b.onclick = () => { setMe(townOf[s]); show('here'); }; $('pins').append(b);
   const rank = { '05451': 0, '05467': 0, '05483': 0, '05497': 0, '05473': 1, '05457': 1, '05485': 1, '05471': 2, '05475': 2, '05487': 2, '05463': 2 }[s] ?? 3;
   const n = tracks[l].at(stopD[l][s] + 40); return { s, l, d: stopD[l][s], p: p.clone(), b, rank, yaw: Math.atan2(n.x - p.x, n.z - p.z) };
 }).sort((a, b) => a.rank - b.rank), byMe = () => [...stations].sort((a, b) => (b.s === me) - (a.s === me));
+// bus stops: a small shelter by the kerb, and a name that shows only up close or along the chosen bus
+const stopsB = {}; { const L = []; for (const P of busPat) { const q = decode(BUS.sh[P.sh]); let c = 0, k = 0; P.st.forEach((s, n) => { while (k < q.length - 2 && c + Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) < P.D[n]) { c += Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]); k++; } if (stopsB[s]) return; const l = Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) || 1, dx = (q[k + 1][0] - q[k][0]) / l, dz = (q[k + 1][1] - q[k][1]) / l, x = q[k][0] + dx * (P.D[n] - c) - dz * 6.4, z = q[k][1] + dz * (P.D[n] - c) + dx * 6.4, p = new THREE.Vector3(x, 0, z); if (!inMap(p)) return; p.y = world.roadY(x, z); stopsB[s] = { s, l: 'p', d: P.D[n], p, yaw: Math.atan2(dx, dz), b: null }; L.push(stopsB[s]); }); }
+  const bx = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), W = [.95, .96, .97], K = [.55, .6, .65], g = mergeColored([[bx(1.5, .1, 3.8, -.3, 2.55, 0), W], [bx(.06, 2, 3.5, -.95, 1.45, 0), [.74, .84, .9]], [bx(.1, 2.55, .1, -.95, 1.27, -1.75), K], [bx(.1, 2.55, .1, -.95, 1.27, 1.75), K], [bx(.42, .08, 2.4, -.65, .5, 0), K], [bx(.07, 2.9, .07, .3, 1.45, 2.5), K], [bx(.06, .55, .5, .3, 2.75, 2.5), [.36, .6, .22]]]), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), L.length), X = new THREE.Matrix4(), Q = new THREE.Quaternion(), U = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3(1, 1, 1);
+  L.forEach((v, i) => m.setMatrixAt(i, X.compose(v.p, Q.setFromAxisAngle(U, v.yaw), O))); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); stopsB.mesh = m; }
+Object.defineProperty(stopsB, 'mesh', { enumerable: false });
+const stopsMemo = {}, stopsFor = s => stopsMemo[s] ??= [...new Set(busPat.filter(p => serves(s).has(p.line)).flatMap(p => p.st))].map(k => stopsB[k]).filter(Boolean);
+const spot = s => stations.find(q => q.s === s) || stopsB[s] || idsOf(s).map(k => stopsB[k]).find(Boolean);
 const scr = new THREE.Vector3();
 function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr.z < 1 && Math.abs(scr.x) < 1.1 && Math.abs(scr.y) < 1.1 ? [(scr.x + 1) / 2 * innerWidth, (1 - scr.y) / 2 * innerHeight] : null; }
 // moving (turned to where it heads), standing at a platform, no live signal
 const STATE = { go: ['M12 19V5M6 11l6-6 6 6', 'En marcha'], stop: ['M8.5 6v12M15.5 6v12', 'Parado'], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', 'Sin señal'] };
 function tipOf(o) {
-  if (o.id !== sel) return; if (!o.tip.firstChild) { o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; }
-  const w = short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]); if (o.tk !== w) { o.tk = w; o.tip.firstChild.textContent = w; o.tw = 58 + w.length * 8; }
-  const g = o.w.stop ? 'stop' : o.mute ? 'mute' : 'go'; if (o.tg !== g) { o.tg = g; o.tip.querySelector('path').setAttribute('d', STATE[g][0]); o.tip.lastChild.setAttribute('aria-label', STATE[g][1]); }
+  const on = o.id === sel, w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace('Bilbao La Concordia', 'Bilbao'), k = on + w; if (o.tk !== k) { o.tk = k; o.tip.firstChild.textContent = w; o.tw = (on ? 58 : 50) + w.length * (on ? 8 : 7.4); }
+  const g = !on ? 'go' : o.w.stop ? 'stop' : o.mute ? 'mute' : 'go'; if (o.tg !== g) { o.tg = g; o.tip.querySelector('path').setAttribute('d', STATE[g][0]); o.tip.lastChild.setAttribute('aria-label', STATE[g][1]); }
   o.tip.lastChild.firstChild.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
 }
+const rankOf = o => o.id === sel ? 0 : nextIds.has(o.id) ? 1 : o.t.bus ? 3 : 2; let tickP = 0; const show2 = () => show('here');
 function pins() {
   const inTun = mode === 'cab' && live.get(sel)?.tun; const used = [mobile.matches ? [innerWidth / 2, 28, innerWidth, 40] : [205, 32, 370, 40]], hit = (x, y, w, h) => used.some(r => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < (r[3] + h) / 2);
-  const mine = stations.find(x => x.s === me), mq = mine && project(mine.p, 9);
-  for (const o of live.values()) {
-    const far = o.pos.distanceTo(cam.position) > (o.far ? 1100 : 1300), q = o.on && (!sel || o.id === sel) && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, far ? 1.5 : 5.5 * o.scale + 1);
-    if (q) { const k = 6 * o.scale; scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + (far ? 1.5 : 5.5 * o.scale + 1), o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); o.arrow.style.transform = `rotate(${o.head}rad)`; } o.pin.classList.toggle('on', o.id === sel); o.pin.classList.toggle('next', nextIds.has(o.id) && !sel);
-    if (!q) { o.pin.classList.add('off'); continue; }
-    o.far = far; o.pin.classList.toggle('far', far && o.id !== sel);        // far away the marker rides on the track itself
-    if (far && o.id === sel) { o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 24, o.tw || 120, 48]); tipOf(o); continue; }
-    if (far) { o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-50%)`; used.push([q[0], q[1], 34, 34]); tipOf(o); continue; }
-    if (mq && Math.abs(q[0] - mq[0]) < 74 && q[1] - mq[1] > -50 && q[1] - mq[1] < 80) q[1] = mq[1] - 50;
-    for (let k = 0; k < 4 && used.some(r => r[2] === 50 && Math.abs(r[0] - q[0]) < 40 && Math.abs(r[1] + 32 - q[1]) < 40); k++) q[0] += 42;
-    o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1] - 4}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 32, 50, 56]);
-    if (o.id === sel) { tipOf(o); used.push([q[0], q[1] - 26, o.tw || 120, 50]); }
+  { const m = spot(me), q = m && !sel && project(m.p, 9); if (q) used.push([q[0], q[1] - 18, 40 + name(m.s).length * 8, 40]); }
+  // chosen one first, then the next of your town, then trains, then buses: whoever comes later gives way
+  const order0 = [...live.values()].sort((a, b) => rankOf(a) - rankOf(b));
+  for (const o of order0) {
+    const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + 1, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far;
+    o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); continue; }
+    const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o);
+    const w = o.tw; let y = q[1], wide = o.id === sel; for (let n = 0; n < 3 && !wide; n++) { wide = !hit(q[0], y - 26, w * (o.wide ? .92 : 1.02), o.wide ? 30 : 36); if (!wide) y -= 36; }
+    o.wide = wide; o.pin.classList.toggle('dot', !wide); o.pin.classList.remove('off'); if (!wide) y = q[1]; const lift = q[1] - y; if (o.lift !== lift) { o.lift = lift; o.tip.style.setProperty('--up', lift + 'px'); }
+    if (wide) { o.pin.style.transform = `translate(${q[0]}px,${y}px) translate(-50%,-100%)`; used.push([q[0], y - 26, w, 36]); } else o.pin.style.transform = `translate(${q[0]}px,${y}px) translate(-50%,-50%)`;
   }
   const so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null;
   const track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [];
@@ -170,6 +220,12 @@ function pins() {
     const far = s.p.distanceTo(cam.position), q = !inTun && far < (s.s === me ? 2e5 : [150000, 26000, 15000, 8000][s.rank]) && project(s.p, 9), w = s.b.w ||= (s.s === me ? 40 : 24) + name(s.s).length * 7.8;
     if (!q || s.s !== me && !pn.includes(s.s) && hit(q[0], q[1] - 18, w, 38)) { s.b.classList.add('off'); continue; }
     s.b.classList.remove('off'); s.b.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 18, w, 38]);
+  }
+  const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
+  for (const s of order) {
+    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, show = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)), q = show && project(s.p, 3.6);
+    const w = 34 + name(s.s).length * 7.2; if (!q || !pn.includes(s.s) && hit(q[0], q[1] - 16, w, 32)) { s.b?.classList.add('off'); continue; }
+    if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); s.b.classList.remove('off'); s.b.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 16, w, 32]);
   }
 }
 
@@ -183,7 +239,7 @@ function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
   tween = { t0: performance.now(), ms: calm ? 1 : ms, q0: ctl.target.clone(), get: g, d0: d, d1: dist, p0: Math.acos(clamp(a.y / d, -1, 1)), p1: polar, y0, y1: y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)), up: Math.min(1.1, Math.max(0, Math.log(Math.max(1, ctl.target.distanceTo(g()) / Math.max(d, dist))) * .8)) };
 }
 let lookV = 'side';
-function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 96000; ctl.mouseButtons.LEFT = f ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
+function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
 const last = new THREE.Vector3(), okT = new THREE.Vector3(18500, 80, 8600);
 let offY = 0, offX = 0;
 function shiftView(dt) {                       // keeps the subject in the part of the screen the panels leave free
@@ -192,7 +248,7 @@ function shiftView(dt) {                       // keeps the subject in the part 
 }
 const tall = () => innerWidth < innerHeight, near = d => tall() ? d * 1.38 : d;
 // the station the train is seen against: yours while it is still ahead, otherwise its next stop
-function anchor(o) { const i = o.w.stop ? o.w.i : o.w.i + 1, s = o.t.s, j = s.findIndex((q, k) => k >= i && q[0] === me), id = j >= 0 ? me : s[Math.min(i, s.length - 1)][0]; return stations.find(q => q.s === id); }
+function anchor(o) { const i = o.w.stop ? o.w.i : o.w.i + 1, s = o.t.s, ids = idsOf(me), j = s.findIndex((q, k) => k >= i && ids.includes(q[0])); return spot(s[j >= 0 ? j : Math.min(i, s.length - 1)][0]); }
 const eye = new THREE.PerspectiveCamera(42, 1, 1, 200000);
 function both(o, S) {                          // framing that holds train and station: closer as the train arrives
   const sep = Math.hypot(S.p.x - o.pos.x, S.p.z - o.pos.z), along = sep > 40 ? Math.atan2(o.pos.x - S.p.x, o.pos.z - S.p.z) : o.yaw + Math.PI, t = tall();
@@ -209,13 +265,13 @@ function look(v) {                             // both | side | top | cab
   if (v === 'cab') { setMode('cab'); if (mobile.matches) setH(1); return; }
   if (mobile.matches && mode === 'cab') { setMode('follow'); setH(1); }
   setMode('follow'); last.copy(o.pos); const far = cam.position.distanceTo(o.pos) > 1500;
-  if (v === 'top') fly(() => o.pos, near(380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
+  if (v === 'top') fly(() => o.pos, near(o.t.bus ? 190 : 380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(o.t.bus ? 66 : 122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
 }
 const dist0 = () => cam.position.distanceTo(ctl.target);
 function camera(dt) {
   const o = live.get(sel);
   if (mode === 'cab' && o?.on) {
-    const T = tracks[o.t.l], d = o.w.d + o.dir * (o.g.userData.len + 1.1); T.at(d, A); T.at(d + 26 * o.dir, B); cam.position.set(A.x, A.y + 3.05, A.z); cam.lookAt(B.x, B.y + 2.5, B.z); ctl.target.copy(B); return;
+    const T = tracks[o.t.l], d = o.w.d + o.dir * (o.g.userData.len + 1.1); T.at(d, A); T.at(d + 26 * o.dir, B); cam.position.set(A.x, A.y + (o.t.bus ? 2.3 : 3.05), A.z); cam.lookAt(B.x, B.y + (o.t.bus ? 1.8 : 2.5), B.z); ctl.target.copy(B); return;
   }
   if (mode === 'follow' && o?.on && !tween) { V.subVectors(o.pos, last); ctl.target.add(V); cam.position.add(V); }
   if (o?.on) last.copy(o.pos);
@@ -233,7 +289,7 @@ function camera(dt) {
 }
 
 // ---------- panel
-const sheet = $('sheet'); let tab = 'here', still = null, showPast = false, me = store.get('estacion'), chosen = !!H.st[me]; if (!chosen) me = '05451';
+const sheet = $('sheet'); let tab = 'here', still = null, showPast = false, me = store.get('estacion'), chosen = !!townOf[me]; me = chosen ? townOf[me] : '05451';
 const buzz = () => { try { navigator.vibrate?.(8); } catch { } };
 const TABS = ['here', 'dep', 'run', 'full', 'set'], fresh = p => { p.classList.remove('still'); setTimeout(() => p.classList.add('still'), 700); };
 function show(t) {
@@ -243,10 +299,10 @@ function show(t) {
 }
 function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; $('detail').style.display = detail ? 'contents' : 'none'; $('detail').hidden = !detail; sheet.classList.toggle('wide', !detail && tab === 'full'); if (mobile.matches && (detail || tab !== 'full')) setH(1); if (!detail) fresh($('p-' + tab)); }
 let introAt = 0;                                 // when the opening view hands over to the close one
-function select(id, v) { const o = live.get(id); still = null; sel = id; view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
-function deselect() { sel = still = null; if (mode !== 'free') setMode('free'); view(false); draw(); }
+function select(id, v) { const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
+function deselect() { sel = still = null; busRoute(null); if (mode !== 'free') setMode('free'); view(false); draw(); }
 const badge = t => { const b = el('span', 'bd'); b.append(t.badge); return b; };
-const eta = m => m < .7 ? 'ahora' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
+const eta = m => { if (m < .7) return 'ahora'; m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const lateTxt = o => o?.mute && !o.gps ? 'sin señal' : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : 'puntual';
 // one look for every state: late, on time, cancelled, no signal
 const tagOf = o => { const x = lateTxt(o); return x ? el('span', 'tag ' + (o.mute && !o.gps ? 'mute' : o.rep >= 1 ? 'late' : 'ok'), x) : ''; }, cancelTag = () => el('span', 'tag gone', 'cancelado');
@@ -254,75 +310,86 @@ function row(t, title, sub, right, rsub, cb, past) {
   const b = el('button', 'row' + (past ? ' past' : '')); b.style.setProperty('--k', t.color); const a = el('span'), r = el('span', 'r'); a.append(el('strong', '', title), el('em', '', sub)); { const m = el('em'); m.append(rsub); r.append(right, m); } b.append(badge(t), a, r); b.onclick = cb; return b;
 }
 function status(o) {
-  if (o.w.d == null) return 'Fuera del mapa, en Cantabria'; const s = o.t.s;
+  if (o.t.bus && !o.on) return 'Ahora está fuera del mapa'; if (o.w.d == null) return 'Fuera del mapa, en Cantabria'; const s = o.t.s;
   if (o.m < s[0][2]) return `Sale de ${name(s[0][0])}`; if (o.w.i === s.length - 1) return `En ${name(s.at(-1)[0])}`; return o.tun ? 'En un túnel' : o.w.stop ? `Parado en ${name(s[o.w.i][0])}` : `Próxima: ${name(s[o.w.i + 1][0])}`;
 }
 const open = (t, d) => { const id = t.n + d; if (live.has(id)) select(id); else { sel = null; still = [t, d]; if (mode !== 'free') setMode('free'); view(true); drawDetail(); } };
 const outward = t => { const L = t.l === 'B' ? H.B : H.S; return L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]); };
 // next departures from a station, soonest first, corrected with the live delay when there is one
 function departures(s, c) {
-  const o = []; for (const d of [c.day, days[days.indexOf(c.day) + 1]]) if (d) for (const t of trainsOn(d)) {
-    const i = t.s.findIndex(q => q[0] === s); if (i < 0 || i === t.s.length - 1) continue; const L = live.get(t.n + d), late = L?.gps ? L.late : d === c.day ? rt.get(t.n) || 0 : 0, m = t.s[i][2] + (d === c.day ? 0 : 1440) + Math.max(0, late); if (m > c.min - .35) o.push({ late, gone: d === c.day && gone.has(t.n), t, d, i, in: m - c.min, at: t.s[i][2], L, tomorrow: d !== c.day });
+  const o = []; for (const d of [c.day, days[days.indexOf(c.day) + 1]]) if (d) for (const t of [...trainsOn(d), ...busesOn(d)]) {
+    const i = callOf(t, s); if (i < 0 || i === t.s.length - 1) continue; const L = live.get(t.n + d), late = L?.gps ? L.late : d === c.day ? rt.get(t.n) || 0 : 0, m = t.s[i][2] + (d === c.day ? 0 : 1440) + Math.max(0, late); if (m > c.min - .35) o.push({ late, gone: d === c.day && gone.has(t.n), t, d, i, in: m - c.min, at: t.s[i][2], L, tomorrow: d !== c.day });
   }
   return o.sort((a, b) => a.in - b.in);
 }
 const SPAN = 30, cards = {}; let nextIds = new Set();      // SPAN: minutes drawn on each bar
 function board(c) {
-  const L = departures(me, c), B = $('board'); nextIds = new Set();
-  let prevCard = null; for (const k of ['i', 'B', 'S']) {
-    const A0 = L.filter(x => (outward(x.t) ? x.t.l : 'i') === k), D = A0.filter(x => !x.gone), x = D[0], lost = A0.filter(q => q.gone && q.in < 180); let e = cards[k];
-    if (!x) { e?.b.remove(); delete cards[k]; continue; }
-    if (!e || e.id !== x.t.n + x.d + me) {
-      const b = el('button', 'card'); b.innerHTML = '<div class="m"><span class="bd"></span><strong></strong><span class="big"></span></div><div class="way"><u></u><b></b></div><div class="ends"><span class="w"></span><span class="clk"></span></div><div class="then"></div>';
+  // trains and buses in one list, whatever reaches your town first on top
+  const L0 = departures(me, c).filter(x => kindOn(x.t)), B = $('board'), G = new Map(); nextIds = new Set(); for (const x of L0) { const k = x.t.bus ? x.t.badge + x.t.dest : outward(x.t) ? x.t.l : 'i'; if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
+  const today1 = L0.some(x => !x.gone && !x.tomorrow), keys = [...G.keys()].map(k => [k, G.get(k).find(x => !x.gone)]).filter(([, x]) => x && (!today1 || !x.tomorrow || !x.t.bus)).sort((a, b) => a[1].in - b[1].in).slice(0, 10).map(v => v[0]);
+  for (const k in cards) if (!keys.includes(k)) { cards[k].b.remove(); delete cards[k]; }
+  let prevCard = null; for (const k of keys) {
+    const A0 = G.get(k), D = A0.filter(x => !x.gone), x = D[0], lost = A0.filter(q => q.gone && q.in < 180); let e = cards[k];
+        if (!e || e.id !== x.t.n + x.d + me) {
+      const b = el('button', 'card'); b.innerHTML = '<div class="m"><span class="bd"></span><span class="dn"><strong></strong><em></em></span><span class="big"></span></div><div class="way"><u></u><b></b></div><div class="ends"><span class="w"></span><span class="clk"></span></div><div class="then"></div>';
       const n = { id: x.t.n + x.d + me, b, q: s => b.querySelector(s) }; e ? e.b.replaceWith(b) : prevCard ? prevCard.after(b) : B.prepend(b); e = cards[k] = n; b.onclick = () => open(x.t, x.d);
       b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); n.q('strong').textContent = x.t.dest;
       const w = n.q('.way'); n.t = n.q('.way b'); n.dots = []; for (let i = 0; i < x.i; i++) { const m = x.t.s[x.i][2] - x.t.s[i][2]; if (m > SPAN) continue; const p = el('i'); p.style.left = (1 - m / SPAN) * 100 + '%'; w.append(p); n.dots.push([1 - m / SPAN, p]); }
     }
+    if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
     prevCard = e.b; if (x.L) nextIds.add(x.t.n + x.d);
-    const clk = e.q('.clk'), dl = Math.round(x.late), far = x.tomorrow || x.in > 600; clk.className = 'clk';
+    const clk = e.q('.clk'), dl = Math.round(x.late), fin = `Llega a las ${hm(x.t.s.at(-1)[1] + Math.max(0, dl))}`; if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
     if (far) clk.textContent = x.tomorrow ? 'mañana' : ''; else if (gpsAt && dl >= 1) clk.replaceChildren(el('s', '', hm(x.at)), el('b', 'late', hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
-    const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? 'En la vía' : 'Llegando'; else if (x.in < 60) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(x.in / 60)), el('small', '', 'h '), String(Math.round(x.in % 60)).padStart(2, '0'), el('small', '', 'min'));
+    const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? 'En la parada' : 'En la vía' : 'Llegando'; else if (x.in < 59.5) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
-    e.q('.w').textContent = !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Parado en tu estación' : 'Entrando en la estación') : o.mute ? 'Sin señal, va según horario' : `A ${left === 1 ? '1 parada' : left + ' paradas'} · ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '').replace(' Hospital', '')}`;
+    const at = x.t.bus ? name(x.t.s[x.i][0]) : ''; e.q('.w').textContent = x.t.bus ? at + (live1 && left > 0 ? `, a ${left === 1 ? '1 parada' : left + ' paradas'}` : '') : !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Parado en la estación' : x.in > 1.5 ? 'La tuya es la próxima' : 'Entrando en la estación') : o.mute ? 'Sin señal, va según horario' : `A ${left === 1 ? '1 parada' : left + ' paradas'} · ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '').replace(' Hospital', '')}`;
     const u = live1 ? clamp(1 - x.in / SPAN, 0, 1) : 0; e.t.style.left = `calc(${u * 100}% - ${u * 7}px)`; e.t.hidden = !live1 || x.in > SPAN; e.q('.way u').style.width = u * 100 + '%'; e.q('.way').hidden = x.i === 0; for (const [p, d] of e.dots) d.classList.toggle('ok', p <= u + .004);
     // what comes after, with the cancelled ones struck out where they would have been
     const th = e.q('.then'), A = A0.filter(y => y !== x && y.tomorrow === x.tomorrow && (!y.gone || y.in < 240)).slice(0, 4), T1 = A.some(y => !y.gone) ? null : D.slice(1).find(y => y.tomorrow), k2 = A.map(y => y.at + '/' + y.gone + Math.round(y.late)) + '|' + T1?.at + x.tomorrow;
     if (th.dataset.k !== k2) { th.dataset.k = k2; const it = y => y.gone ? (() => { const g = el('span', 'cx'); g.append(el('s', '', hm(y.at)), cancelTag()); return g; })() : el('b', y.late > .9 ? 'late' : '', hm(y.at + Math.max(0, Math.round(y.late)))); th.replaceChildren(...A.filter(y => y.gone).map(it), ...(A.some(y => !y.gone) ? [el('span', '', 'Después'), ...A.filter(y => !y.gone).slice(0, 3).map(it)] : T1 ? [el('span', '', 'Último de hoy. Mañana'), el('b', '', hm(T1.at))] : [])); }
   }
-  if (!L.length && !B.querySelector('.empty')) B.append(el('p', 'empty', 'No hay más trenes en el horario cargado.')); else if (L.length) B.querySelector('.empty')?.remove();
+  if (!L0.length && !B.querySelector('.empty')) B.append(el('p', 'empty', 'No hay más salidas en el horario cargado.')); else if (L0.length) B.querySelector('.empty')?.remove();
 }
 function draw() {
   labels();
   const c = clock();
   if (tab === 'here' || !nextIds.size) board(c);
   if (tab === 'run') {
-    const L = [...live.values()].sort((a, b) => a.t.l === b.t.l ? a.m - b.m : a.t.l < b.t.l ? -1 : 1), f = document.createDocumentFragment();
-    for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); kn.style.left = i.style.width = clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); }
-    if (!L.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? `No hay trenes circulando. El primero sale ${n[1]} a las ${hm(n[0].s[0][2])} de ${n[0].orig}.` : 'No hay trenes circulando en este momento.')); }
-    const X = trainsOn(c.day).filter(t => gone.has(t.n) && t.s.at(-1)[1] > c.min).sort((a, b) => a.s[0][2] - b.s[0][2]);
+    const L = [...live.values()].filter(o => !o.t.bus && visible(o.t)).sort((a, b) => a.t.l === b.t.l ? a.m - b.m : a.t.l < b.t.l ? -1 : 1), f = document.createDocumentFragment();
+    const list = L => { for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); kn.style.left = i.style.width = clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); } }; list(L);
+    if (!L.length && kinds !== 'bus' && towns.get(me).st.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? `No hay trenes circulando. El primero sale ${n[1]} a las ${hm(n[0].s[0][2])} de ${n[0].orig}.` : 'No hay trenes circulando en este momento.')); }
+    const X = trainsOn(c.day).filter(t => visible(t) && gone.has(t.n) && t.s.at(-1)[1] > c.min).sort((a, b) => a.s[0][2] - b.s[0][2]);
     if (X.length) { f.append(el('h3', '', X.length > 1 ? 'Cancelados hoy' : 'Cancelado hoy')); for (const t of X) { const r = row(t, t.dest, `${t.orig}, ${hm(t.s[0][2])}`, '', cancelTag(), () => open(t, c.day)); r.classList.add('gone'); f.append(r); } }
+    const U = [...live.values()].filter(o => o.t.bus && visible(o.t)).sort((a, b) => a.t.badge < b.t.badge ? -1 : a.t.badge > b.t.badge ? 1 : a.m - b.m); if (U.length) { f.append(el('h3', '', 'Bizkaibus')); list(U); }
     $('p-run').replaceChildren(f);
   }
   if (tab === 'dep') drawDeps(c);
   if (tab === 'full') drawTable(c);
 }
 function nextTrain(c) { const a = trainsOn(c.day).find(t => t.s[0][2] > c.min); if (a) return [a, 'hoy']; const d = days[days.indexOf(c.day) + 1]; return d ? [trainsOn(d)[0], 'mañana'] : null; }
+const legs = (f, t, d) => { const L = []; for (const x of [...trainsOn(d), ...busesOn(d)]) { if (!kindOn(x)) continue; const i = callOf(x, f), j = callOf(x, t); if (i >= 0 && j > i) L.push([x, x.s[i][2], x.s[j][1]]); } return L.sort((a, b) => a[1] - b[1]); };
 function drawDeps(c) {
   drawFavs(c);
   const f = $('from').value, t = $('to').value, d = $('day').value, today = d === c.day, L = [];
-  for (const x of trainsOn(d)) { const i = x.s.findIndex(q => q[0] === f), j = x.s.findIndex(q => q[0] === t); if (i >= 0 && j > i) L.push([x, x.s[i][2], x.s[j][1]]); }
+  L.push(...legs(f, t, d));
   L.sort((a, b) => a[1] - b[1]); const out = document.createDocumentFragment(), old = today ? L.filter(q => q[1] < c.min) : [];
   if (old.length) { const b = el('button', 'more', showPast ? 'Ocultar los que ya han salido' : `Ver ${old.length} que ya han salido`); b.onclick = () => { showPast = !showPast; draw(); }; out.append(b); }
-  for (const [x, a, b] of L) { const past = today && a + Math.max(0, lateOf(x, d)) < c.min; if (past && !showPast) continue; const off = today && gone.has(x.n), dl = today ? Math.max(0, Math.round(lateOf(x, d))) : 0, r = row(x, `${hm(a + dl)} → ${hm(b + dl)}`, x.dest, off ? '' : today && !past ? eta(a + dl - c.min) : `${b - a} min`, off ? cancelTag() : dl && !past ? el('span', 'tag late', `+${dl} min`) : today && !past ? `${b - a} min de viaje` : 'de viaje', () => open(x, d), past); if (off) r.classList.add('gone'); out.append(r); }
-  if (!L.length) out.append(el('p', 'empty', f === t ? 'Elige dos estaciones distintas.' : 'No hay tren directo entre estas estaciones. Prueba con transbordo en Aranguren.'));
-  else if (today && old.length === L.length && !showPast) out.append(el('p', 'empty', 'Ya no quedan trenes hoy. Elige otro día.'));
+  for (const [x, a, b] of L) { const past = today && a + Math.max(0, lateOf(x, d)) < c.min; if (past && !showPast) continue; const off = today && gone.has(x.n), dl = today ? Math.max(0, Math.round(lateOf(x, d))) : 0, r = row(x, `${hm(a + dl)} → ${hm(b + dl)}`, x.dest, off ? '' : today && !past ? eta(a + dl - c.min) : `${Math.round(b - a)} min`, off ? cancelTag() : dl && !past ? el('span', 'tag late', `+${dl} min`) : today && !past ? `${Math.round(b - a)} min de viaje` : 'de viaje', () => open(x, d), past); if (off) r.classList.add('gone'); out.append(r); }
+  if (!L.length) out.append(el('p', 'empty', f === t ? 'Elige dos sitios distintos.' : 'No hay tren ni bus directo entre estos dos sitios. Prueba con transbordo en Aranguren o en Zalla.'));
+  else if (today && old.length === L.length && !showPast) out.append(el('p', 'empty', 'Hoy ya no queda ninguno. Elige otro día.'));
   $('deps').replaceChildren(out);
 }
+function drawBusTable(c) {
+  const [, line, dest] = $('dir').value.split(':'), d = $('day2').value, T = busesOn(d).filter(t => t.badge === line && t.dest === dest), order = []; for (const p of [...new Set(T.map(t => t.p))].sort((a, b) => busPat[b].st.length - busPat[a].st.length)) { let at = -1; for (const s of busPat[p].st) { const k = order.indexOf(s); if (k >= 0) at = k; else order.splice(++at, 0, s); } }
+  if (!T.length) { $('tt').replaceChildren(el('p', 'empty', 'Ese día no hay buses en este sentido.')); return; }
+  const tb = el('table'), bd = el('tbody'), ids = idsOf(me); for (const s of order) { const tr = el('tr', ids.includes(s) ? 'my' : ''), h = el('th', '', name(s)); h.scope = 'row'; tr.append(h); let nx = d !== c.day; for (const t of T) { const i = busPat[t.p].st.indexOf(s), m = i < 0 ? null : t.s[i][2], td = el('td', m == null ? 'no' : '', m == null ? '·' : hm(m)); if (!nx && m != null && m + Math.max(0, lateOf(t, d)) >= c.min) { td.className = 'nx'; nx = true; } tr.append(td); } bd.append(tr); }
+  tb.append(bd); const x = $('tt').scrollLeft, y = $('tt').scrollTop; $('tt').replaceChildren(tb); $('tt').scrollLeft = x; $('tt').scrollTop = y;
+}
 function drawTable(c) {
-  const [l, r] = $('dir').value, d = $('day2').value, S = l === 'B' ? H.B : H.S, order = r === '1' ? [...S].reverse() : S, T = trainsOn(d).filter(t => t.l === l && order.indexOf(t.s.at(-1)[0]) > order.indexOf(t.s[0][0]));
-  const R = order.map(s => [s, T.map(t => t.s.find(q => q[0] === s)?.[2])]).filter(v => v[1].some(q => q != null)), key = t => (t.s.find(x => x[0] === (l === 'B' ? '05467' : '05484')) || t.s[0])[2], ix = T.map((t, i) => i).sort((a, b) => key(T[a]) - key(T[b]));
+  if ($('dir').value.startsWith('b:')) return drawBusTable(c); const [l, r] = $('dir').value, d = $('day2').value, S = l === 'B' ? H.B : H.S, order = r === '1' ? [...S].reverse() : S, T = trainsOn(d).filter(t => t.l === l && order.indexOf(t.s.at(-1)[0]) > order.indexOf(t.s[0][0]));
+  const ids = idsOf(me), R = order.map(s => [s, T.map(t => t.s.find(q => q[0] === s)?.[2])]).filter(v => v[1].some(q => q != null)), key = t => (t.s.find(x => x[0] === (l === 'B' ? '05467' : '05484')) || t.s[0])[2], ix = T.map((t, i) => i).sort((a, b) => key(T[a]) - key(T[b]));
   const tb = el('table'), th = el('thead'), hr = el('tr'); hr.append(el('th', '', 'Estación')); ix.forEach(i => hr.append(el('th', isGone(T[i], d) ? 'cx' : '', T[i].n))); th.append(hr); const bd = el('tbody');
-  for (const [s, v] of R) { const tr = el('tr', s === me ? 'my' : ''), h = el('th', '', name(s)); h.scope = 'row'; tr.append(h); let nx = d !== c.day; ix.forEach(i => { const m = v[i], cx = isGone(T[i], d), td = el('td', m == null ? 'no' : '', m == null ? '·' : hm(m)); if (cx && m != null) td.className = 'cx'; else if (!nx && m != null && m + Math.max(0, lateOf(T[i], d)) >= c.min) { td.className = 'nx'; nx = true; } tr.append(td); }); bd.append(tr); }
+  for (const [s, v] of R) { const tr = el('tr', ids.includes(s) ? 'my' : ''), h = el('th', '', name(s)); h.scope = 'row'; tr.append(h); let nx = d !== c.day; ix.forEach(i => { const m = v[i], cx = isGone(T[i], d), td = el('td', m == null ? 'no' : '', m == null ? '·' : hm(m)); if (cx && m != null) td.className = 'cx'; else if (!nx && m != null && m + Math.max(0, lateOf(T[i], d)) >= c.min) { td.className = 'nx'; nx = true; } tr.append(td); }); bd.append(tr); }
   tb.append(th, bd); const x = $('tt').scrollLeft, y = $('tt').scrollTop; $('tt').replaceChildren(tb); $('tt').scrollLeft = x; $('tt').scrollTop = y;
 }
 function drawDetail() {
@@ -336,25 +403,26 @@ function drawDetail() {
     $('tl').textContent = stop ? end ? 'Final de trayecto' : 'Parado en' : 'Próxima parada'; $('tn').textContent = name(n[0]);
     $('tm').replaceChildren(...(stop ? end ? [] : o.m < S0[0][2] ? [hm(S0[0][2])] : [el('small', '', 'sale '), in1 < .5 ? 'ahora' : `${Math.ceil(in1)}`, el('small', '', in1 < .5 ? '' : 'min')] : in1 < .6 ? ['Llegando'] : [String(Math.round(in1)), el('small', '', 'min')])); $('tm').classList.toggle('go', !stop && in1 < .6);
     $('tw').hidden = stop; $('tw').firstChild.style.width = f * 100 + '%'; $('tw').lastChild.style.left = `calc(${f * 100}% - ${f * 7}px)`; $('te').hidden = true; $('te').firstChild.textContent = `Desde ${short(S0[w.i][0])}`; $('te').lastChild.textContent = m > 950 ? `a ${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km` : `a ${Math.round(m / 10) * 10} m`;
-    const F = [['Retraso', o.gps ? o.rep >= 1 ? `${o.rep} min` : 'Ninguno' : 'Sin señal'], ['Velocidad', stop ? 'Parado' : `Unos ${Math.round(w.v)} km/h`], ...(via ? [[stop ? 'Está en' : 'Entrará por', `Vía ${via}`]] : []), ['Sale de', `${short(S0[0][0])}, ${hm(S0[0][2])}`], ['Llega a', `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.max(0, Math.round(o.late)) : 0))}`], ['Tren', t.n], ['Modelo', t.l === 'B' ? 'Serie 3600, eléctrico' : 'Serie 2400, diésel']];
+    const F = [['Retraso', o.gps ? o.rep >= 1 ? `${t.bus ? 'Unos ' : ''}${o.rep} min` : 'Ninguno' : 'Sin señal'], ['Velocidad', stop ? 'Parado' : `Unos ${Math.round(w.v)} km/h`], ...(via ? [[stop ? 'Está en' : 'Entrará por', `Vía ${via}`]] : []), ['Sale de', `${short(S0[0][0])}, ${hm(S0[0][2])}`], ['Llega a', `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.max(0, Math.round(o.late)) : 0))}`], ...(t.bus ? [['Línea', `${t.badge}, Bizkaibus`]] : [['Tren', t.n], ['Modelo', t.l === 'B' ? 'Serie 3600, eléctrico' : 'Serie 2400, diésel']])];
     const k = JSON.stringify(F); if ($('tf').dataset.k !== k) { $('tf').dataset.k = k; $('tf').replaceChildren(...F.map(([a, b]) => { const e = el('div'); e.append(el('span', '', a), el('b', '', b)); return e; })); }
   }
   const dl = o?.gps && o.rep >= 1 ? Math.round(o.late) : 0;
-  const s = t.s, i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
-  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', q[0] === me && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', dl && i >= i0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? dl : 0)))); return l; }));
+  const s = t.s, myI = callOf(t, me), i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
+  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', i === myI && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', dl && i >= i0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? dl : 0)))); return l; }));
 }
 const opts = (e, L, v) => { e.replaceChildren(...L.map(([k, n]) => { const o = el('option', '', n); o.value = k; return o; })); if (v != null) e.value = v; };
-const allS = [...new Set([...H.B, ...H.S])].map(s => [s, name(s)]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
-opts($('me'), allS, me); opts($('from'), allS, H.st[store.get('from')] ? store.get('from') : me); opts($('to'), allS, H.st[store.get('to')] ? store.get('to') : me === '05451' ? '05467' : '05451');
+const allS = [...towns.values()].map(t => [t.k, t.n]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+for (const [k, v] of [...new Map(busPat.map(p => [`b:${p.line}:${p.dest}`, `${p.line}  ${p.dest}`]))].sort()) { const o = el('option', '', v.replace('  ', ' a ')); o.value = k; $('dir').append(o); }
+opts($('me'), allS, me); opts($('from'), allS, townOf[store.get('from')] || me); opts($('to'), allS, townOf[store.get('to')] || (me === '05451' ? '05467' : '05451'));
 const today = clock().day, d0 = H.cal[today] != null ? today : days[0], dl = days.filter(d => d >= d0).map(d => [d, d === today ? 'Hoy, ' + dayLabel(d).split(' ')[1] : dayLabel(d)]); opts($('day'), dl, d0); opts($('day2'), dl, d0);
-function setMe(s, go = true, save = true) { me = s; if (save) { chosen = true; store.set('estacion', s); } $('me').value = $('mine2').value = s; if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } if (go) goMe(); draw(); }
-function goMe(ms = 2600) { if (sel || still) deselect(); setMode('free'); const q = stations.find(x => x.s === me); if (!q) return overview(ms); fly(q.p, UNDER.has(me) ? near(260) : tall() ? 1150 : 740, UNDER.has(me) ? .8 : tall() ? .86 : .96, q.yaw + (tall() ? .5 : .75), ms); }
+function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save) { chosen = true; store.set('estacion', s); } $('me').value = $('mine2').value = s; if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } if (go) goMe(); draw(); }
+function goMe(ms = 2600) { if (sel || still) deselect(); setMode('free'); const q = spot(me); if (!q) return overview(ms); fly(q.p, UNDER.has(me) ? near(260) : tall() ? 1150 : 740, UNDER.has(me) ? .8 : tall() ? .86 : .96, q.yaw + (tall() ? .5 : .75), ms); }
 for (const q of [$('me'), $('mine2')]) { opts(q, [['geo', 'Usar mi ubicación'], ...allS], me); q.onchange = () => { if (q.value === 'geo') { q.value = me; pick(); locate(); } else setMe(q.value, q.id === 'me'); }; }
 // own pickers: a button per select and one shared list; the select keeps the value and fires the change
 const chooser = $('chooser'), clist = $('clist'), find = $('cfind'), plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); let pickFor = null;
 const SEL = ['me', 'mine2', 'from', 'to', 'plist', 'day', 'day2', 'dir'].map(k => { const q = $(k), b = el('button', 'pk'); b.type = 'button'; b.append(el('span'), svg('down')); b.setAttribute('aria-haspopup', 'listbox'); q.after(b); q.tabIndex = -1; q.classList.add('raw'); q.setAttribute('aria-hidden', 'true'); b.onclick = e => { e.preventDefault(); openPicker(q); }; return [q, b]; });
 function labels() { for (const [q, b] of SEL) { const t = q.selectedOptions[0]?.textContent || ''; if (b.firstChild.textContent !== t) b.firstChild.textContent = t; b.setAttribute('aria-label', `${q.getAttribute('aria-label') || ''} ${t}`.trim()); } }
-const TITLE = { me: 'Tu estación', mine2: 'Tu estación', from: 'Desde', to: 'Hasta', plist: 'Tu estación', day: 'Día', day2: 'Día', dir: 'Línea' };
+const TITLE = { me: 'Tu pueblo', mine2: 'Tu pueblo', from: 'Desde', to: 'Hasta', plist: 'Tu pueblo', day: 'Día', day2: 'Día', dir: 'Línea' };
 function openPicker(q) {
   pickFor = q; const st = ['me', 'mine2', 'from', 'to', 'plist'].includes(q.id); $('ctitle').textContent = TITLE[q.id]; find.hidden = !st; find.value = ''; clist.className = st ? 'st-list' : ''; fill(); chooser.showModal(); clist.querySelector('.on')?.scrollIntoView({ block: 'center' }); if (!mobile.matches && st) find.focus();
 }
@@ -362,9 +430,10 @@ function fill() {
   const q = pickFor, st = !find.hidden, f = plain(find.value.trim()), item = (v, t, c = '') => { const b = el('button', c + (v === q.value ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { chooser.close(); q.value = v; q.dispatchEvent(new Event('change')); labels(); }; return b; }, out = [];
   if (!st) out.push(...[...q.options].map(o => item(o.value, o.textContent)));
   else {
-    if ((q.id === 'me' || q.id === 'mine2') && !f) out.push(item('geo', 'Usar mi ubicación', 'geo')); const seen = new Set();
-    for (const [t, L, c] of [['Bilbao a Balmaseda', H.B, 'var(--c4)'], ['Karrantza y Santander', H.S.filter(s => !H.B.includes(s)), 'var(--c5)']]) { const m = L.filter(s => !seen.has(s) && plain(name(s)).includes(f)); m.forEach(s => seen.add(s)); if (!m.length) continue; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(s => item(s, name(s)))); out.push(g); }
-    if (!seen.size) out.push(el('p', 'empty', 'No hay ninguna estación con ese nombre.'));
+    if ((q.id === 'me' || q.id === 'mine2') && !f) out.push(item('geo', 'Usar mi ubicación', 'geo'));
+    const T = [...towns.values()], near = t => t.st.some(k => H.B.includes(k) || H.S.indexOf(k) <= H.S.indexOf('05497')); let any = false;
+    for (const [t, L, c] of [['Con tren', T.filter(t => t.st.length && near(t)), 'var(--c4)'], ['Solo bus', T.filter(t => !t.st.length).sort((a, b) => a.n.localeCompare(b.n, 'es')), 'var(--bus)'], ['Hacia Santander', T.filter(t => t.st.length && !near(t)), 'var(--c5)']]) { const m = L.filter(q => plain(q.n + ' ' + q.ids.map(name).join(' ')).includes(f)); if (!m.length) continue; any = true; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(q => item(q.k, q.n))); out.push(g); }
+    if (!any) out.push(el('p', 'empty', 'No hay ningún pueblo ni parada con ese nombre.'));
   }
   clist.replaceChildren(...out);
 }
@@ -373,21 +442,21 @@ find.oninput = fill; $('cx').onclick = () => chooser.close(); chooser.onclick = 
 const pick = () => { if (!$('pick').open) $('pick').showModal(); $('pmsg').textContent = ''; $('plist').value = ''; labels(); };
 opts($('plist'), [['', 'Elegir de la lista'], ...allS]); $('plist').onchange = () => { if ($('plist').value) { setMe($('plist').value); $('pick').close(); } }; $('pgeo').onclick = () => locate(); $('pno').onclick = () => $('pick').close();
 function locate() {
-  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = 'Usar mi ubicación'; }; if (!navigator.geolocation) return say('Este navegador no da la ubicación. Elígela de la lista.');
+  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = 'Usar mi ubicación'; }; if (!navigator.geolocation) return say('Este navegador no da la ubicación. Elígelo de la lista.');
   b.disabled = true; b.textContent = 'Buscando la más cercana';
   navigator.geolocation.getCurrentPosition(({ coords: p }) => {
-    const x = (p.longitude + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), z = (43.31 - p.latitude) * 111132, [d, s] = allS.map(([k]) => [Math.hypot(H.st[k][1] - x, H.st[k][2] - z), k]).sort((a, b) => a[0] - b[0])[0];
-    if (d > 3e4) return say(`Estás a ${Math.round(d / 1000)} km de la línea. Elige una de la lista.`); say(''); setMe(s); $('pick').close();
-  }, e => say(e.code === 1 ? 'No hay permiso para ver tu ubicación. Elígela de la lista.' : 'No se ha podido encontrar tu ubicación. Elígela de la lista.'), { timeout: 12000, maximumAge: 3e5 });
+    const x = (p.longitude + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), z = (43.31 - p.latitude) * 111132, [d, s] = Object.keys(townOf).map(k => [Math.hypot(H.st[k][1] - x, H.st[k][2] - z), townOf[k]]).sort((a, b) => a[0] - b[0])[0];
+    if (d > 3e4) return say(`Estás a ${Math.round(d / 1000)} km de la línea. Elige uno de la lista.`); say(''); setMe(s); $('pick').close();
+  }, e => say(e.code === 1 ? 'No hay permiso para ver tu ubicación. Elígelo de la lista.' : 'No se ha podido encontrar tu ubicación. Elígelo de la lista.'), { timeout: 12000, maximumAge: 3e5 });
 }
 // saved routes, kept on this device
-let favs = []; try { favs = JSON.parse(store.get('rutas')) || []; } catch { } favs = favs.filter(f => H.st[f[0]] && H.st[f[1]]);
+let favs = []; try { favs = JSON.parse(store.get('rutas')) || []; } catch { } favs = favs.filter(f => townOf[f[0]] && townOf[f[1]]).map(f => f.map(k => townOf[k]));
 const favAt = () => favs.findIndex(f => f[0] === $('from').value && f[1] === $('to').value);
 $('fav').onclick = () => { const i = favAt(); if (i >= 0) favs.splice(i, 1); else favs.unshift([$('from').value, $('to').value]); store.set('rutas', JSON.stringify(favs)); buzz(); draw(); };
 function drawFavs(c) {
   const on = favAt() >= 0; $('fav').classList.toggle('on', on); $('fav').lastChild.textContent = on ? 'Guardada' : 'Guardar'; $('fav').setAttribute('aria-pressed', on); $('fav').disabled = $('from').value === $('to').value;
   $('favs').hidden = !favs.length; $('favs').replaceChildren(...favs.map(([f, t]) => {
-    const n = departures(f, c).find(x => !x.gone && x.t.s.findIndex(q => q[0] === t) > x.i), b = el('button', 'fv' + (f === $('from').value && t === $('to').value ? ' on' : '')), a = el('span'), dl = n ? Math.max(0, Math.round(n.late)) : 0; a.append(el('strong', '', `${short(f)} → ${short(t)}`), el('em', dl ? 'late' : '', n ? `${n.tomorrow ? 'Mañana ' : ''}${hm(n.at + dl)}, llega ${hm(n.t.s.find(q => q[0] === t)[1] + dl)}` : 'Sin tren directo'));
+    const n = departures(f, c).find(x => !x.gone && kindOn(x.t) && callOf(x.t, t) > x.i), b = el('button', 'fv' + (f === $('from').value && t === $('to').value ? ' on' : '')), a = el('span'), dl = n ? Math.max(0, Math.round(n.late)) : 0; a.append(el('strong', '', `${townName(f)} → ${townName(t)}`), el('em', dl ? 'late' : '', n ? `${n.tomorrow ? 'Mañana ' : ''}${hm(n.at + dl)}, llega ${hm(n.t.s[callOf(n.t, t)][1] + dl)}` : 'Sin viaje directo'));
     b.append(a, el('b', '', n && !n.tomorrow ? eta(n.in) : '')); b.onclick = () => { $('from').value = f; $('to').value = t; store.set('from', f); store.set('to', t); fresh($('p-dep')); draw(); }; return b;
   }));
 }
@@ -395,6 +464,9 @@ const short = s => name(s).replace('Bilbao La Concordia', 'Bilbao').replace(' Zo
 for (const k of ['from', 'to']) $(k).onchange = () => { store.set(k, $(k).value); fresh($('p-dep')); draw(); };
 $('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw;
 $('swap').onclick = () => { const a = $('from').value, s = $('swap'); $('from').value = $('to').value; $('to').value = a; store.set('from', $('from').value); store.set('to', a); s.classList.remove('t'); void s.offsetWidth; s.classList.add('t'); fresh($('p-dep')); draw(); };
+const kindUi = () => { const [T, B] = $('kinds').children; T.setAttribute('aria-pressed', kinds !== 'bus'); B.setAttribute('aria-pressed', kinds !== 'tren'); };
+// each button hides or shows its own; the last one left stays on
+[...$('kinds').children].forEach((b, i) => { b.onclick = () => { const own = i ? 'bus' : 'tren', other = i ? 'tren' : 'bus'; kinds = kinds === 'ambos' ? other : kinds === own ? own : 'ambos'; const o = live.get(sel); if (o && !kindOn(o.t)) deselect(); store.set('ver', kinds); buzz(); kindUi(); draw(); }; }); kindUi();
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { show(b.dataset.t); if (b.dataset.t === 'here') goMe(); });
 const subTab = i => { [...$('sub').children].forEach((b, k) => b.setAttribute('aria-selected', k === i)); $('sub').style.setProperty('--i', i); $('stops').hidden = i !== 0; $('cams').hidden = i !== 1; $('tf').hidden = i !== 2; }; [...$('sub').children].forEach((b, k) => { b.onclick = () => subTab(k); }); subTab(0);
 $('back').onclick = () => { const p = live.get(sel)?.pos.clone(); deselect(); if (tab === 'here') goMe(); else if (p) fly(p, near(800), .95); };
@@ -405,29 +477,43 @@ let hs = 1; const hOf = i => [112, mode === 'cab' ? 232 : clamp(innerHeight * (s
   g.onpointermove = e => { if (y0 == null) return; if (Math.abs(e.clientY - y0) > 5) mv = true; sheet.style.setProperty('--sh-h', clamp(h0 + y0 - e.clientY, 90, innerHeight * .92) + 'px'); };
   g.onpointerup = g.onpointercancel = () => { if (y0 == null) return; y0 = null; sheet.classList.remove('drag'); const h = sheet.offsetHeight; setH(mv ? [0, 1, 2].sort((a, b) => Math.abs(hOf(a) - h) - Math.abs(hOf(b) - h))[0] : hs === 1 ? 0 : 1); };
   g.onkeydown = e => { if (e.key === 'ArrowUp') setH(Math.min(2, hs + 1)); if (e.key === 'ArrowDown') setH(Math.max(0, hs - 1)); if (e.key === 'Enter' || e.key === ' ') setH(hs === 1 ? 2 : 1); }; }
-const overview = ms => { if (sel || still) deselect(); setMode('free'); const t = tall(); fly(new THREE.Vector3(t ? 19000 : 19600, 80, t ? 8600 : 9800), t ? 84000 : 52000, t ? .46 : .62, t ? 1.36 : .1, ms); };
+const overview = ms => { if (sel || still) deselect(); setMode('free'); const t = tall(); fly(new THREE.Vector3(t ? 21000 : 17500, 80, t ? 8200 : 9400), t ? 62000 : 47000, t ? .5 : .66, t ? 1.36 : .1, ms); };
 { const f = d => `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`; $('valid').textContent = `Horarios del ${f(days[0])} al ${f(days.at(-1))}`; }
-let installer = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
+addEventListener('appinstalled', () => { $('inst').hidden = true; });
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('inst').hidden = true;
-$('install').onclick = async () => { if (installer) { installer.prompt(); const r = await installer.userChoice; if (r.outcome === 'accepted') $('inst').hidden = true; installer = null; } else $('insth').textContent = /iphone|ipad/i.test(navigator.userAgent) ? 'En Safari, toca Compartir y después Añadir a pantalla de inicio.' : 'Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio.'; };
+$('install').onclick = async () => {
+  const e = window.installer, ua = navigator.userAgent, ios = /iphone|ipad/i.test(ua) || /macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  if (e) { window.installer = null; e.prompt(); const r = await e.userChoice; if (r.outcome === 'accepted') $('inst').hidden = true; else window.installer = e; return; }
+  $('insth').textContent = ios ? 'En iPhone y iPad se hace desde Safari: toca Compartir y después Añadir a pantalla de inicio.' : /android/i.test(ua) ? 'Abre el menú del navegador (los tres puntos) y toca Instalar aplicación o Añadir a pantalla de inicio.' : /firefox/i.test(ua) ? 'Firefox de ordenador no instala webs. Ábrela en Chrome o Edge y pulsa aquí otra vez.' : /safari/i.test(ua) && !/chrome|edg/i.test(ua) ? 'En Safari: menú Archivo y después Añadir al Dock.' : 'Pulsa el icono de instalar que hay a la derecha en la barra de direcciones, o el menú del navegador y después Instalar. Si ya la tienes instalada, no sale.'; $('insth').classList.add('hot');
+};
+$('mail').onclick = () => { location.href = 'mailto:' + ['jonander.alonsoin', 'gmail.com'].join('@') + '?subject=' + encodeURIComponent('Transporte Enkarterri'); };
 $('info').onclick = () => $('dlg').showModal(); $('ok').onclick = () => $('dlg').close();
 canvas.addEventListener('pointerdown', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } });
 canvas.addEventListener('wheel', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } }, { passive: true });
 addEventListener('keydown', e => { if (e.key === 'Escape' && (sel || still) && !$('dlg').open) $('back').click(); });
 
 // ---------- live GPS (only where the page can reach a feed, see README of the self-hosted build)
-const FEED = document.querySelector('meta[name=feve-live]').content; let gpsAt = 0;
-function project1(T, x, z) { let b = 1e18, k = 0; for (let i = 0; i < T.p.length; i++) { const d = (T.p[i][0] - x) ** 2 + (T.p[i][1] - z) ** 2; if (d < b) { b = d; k = i; } } return [k * T.step, Math.sqrt(b)]; }
+const FEED = document.querySelector('meta[name=feve-live]').content; let gpsAt = 0, busAt = 0, busNow = new Set();
+function project1(T, x, z, from = 0, to = T.len) { let b = 1e18, k = 0; for (let i = Math.max(0, from / T.step | 0), n = Math.min(T.p.length, Math.ceil(to / T.step) + 1); i < n; i++) { const d = (T.p[i][0] - x) ** 2 + (T.p[i][1] - z) ** 2; if (d < b) { b = d; k = i; } } return [k * T.step, Math.sqrt(b)]; }
+// Bizkaibus sends where each bus is, but its delay field is always zero: the delay is how far the bus is from where the timetable wants it
+function busLate(t, x, now) {
+  const T = tracks[t.l] ||= roadTrack(busPat[t.p].sh), n = x.next ? t.s.findIndex(q => q[0] === bkey(x.next)) : -1, X = (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = (43.31 - x.lat) * 111132, [d, e] = n > 0 ? project1(T, X, Z, t.D[n - 1] - 250, t.D[n] + 250) : project1(T, X, Z); if (e > 150) return null;
+  if (d < t.D[0] + 60) return Math.max(0, now - t.s[0][2]); let a = t.s[0][2], b = t.s.at(-1)[1]; for (let i = 0; i < 26; i++) { const m = (a + b) / 2; where(t, m).d < d ? a = m : b = m; } return now - a;
+}
 async function poll() {
   try {
-    const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = g.notices || []; rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0); drawNotes(); syncTrains(c);
+    const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = g.notices || []; rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0);
+    const buses = (g.buses || []).filter(x => busById.has(x.n)); busAt = buses.length ? Date.now() : 0; busNow = new Set(buses.map(x => x.n)); const cb = clock(Date.now() - 8000);
+    for (const x of buses) { const t = busById.get(x.n); let e = busLate(t, x, cb.min); if (e != null && e < -700) e += 1440; x.lt = e; rt.set(x.n, e >= 2 ? e : 0); }
+    drawNotes(); syncTrains(c); for (const o of live.values()) if (o.t.bus) o.mute = !!busAt && !busNow.has(o.t.n) && o.m0 - o.t.s[0][2] > 4;
+    for (const x of buses) for (const o of live.values()) if (o.t.n === x.n && x.lt != null) { o.rep = x.lt >= 2 ? Math.round(x.lt) : 0; o.goal = o.gps && Math.abs(x.lt - o.goal) < 3 ? o.goal + (x.lt - o.goal) * .6 : x.lt; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = x.lt; } }
     for (const x of g.trains) for (const o of live.values()) if (o.t.n === x.n) {
       const off = o.m0 - c0().min, m = c.min + off, rep = +x.late || 0; let late = rep;
       // Renfe's own arrival estimate for the next stop gives the delay to the second instead of to the minute
       const nx = x.next && x.eta && rep > 0 ? o.t.s.find(q => q[0] === x.next) : null; if (nx) { const e = clock(Date.parse(x.eta)).min + off - nx[1]; if (Math.abs(e - rep) < 2) late = e; } o.info = x; let best = late;
       const X = (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = (43.31 - x.lat) * 111132, [d, e] = project1(tracks[o.t.l], X, Z);
       // still at its first station minutes after leaving time, and reported on time: Renfe has no signal from it
-      const s0 = o.t.s[0], D0 = stopD[o.t.l][s0[0]]; o.mute = late < 1 && D0 != null && e < 400 && Math.abs(d - D0) < 250 && m - s0[2] > 5; if (o.mute) { o.gps = false; continue; }
+      const s0 = o.t.s[0], D0 = stopD[o.t.l]?.[s0[0]]; o.mute = late < 1 && D0 != null && e < 400 && Math.abs(d - D0) < 250 && m - s0[2] > 5; if (o.mute) { o.gps = false; continue; }
       // the delay that puts the timetable train where the GPS sees it, never far from the one Renfe reports; a repeated position is stale, so it is ignored
       const key = x.lat + ',' + x.lon, moved = o.key && o.key !== key; o.key = key; o.rep = rep;
       if (e < 400 && moved) { let bs = 1e9; for (let q = late - 2; q <= late + 2; q += .1) { const w = where(o.t, m - q); if (w.d == null) continue; const s = Math.abs(w.d - d) + Math.abs(q - late) * 60; if (s < bs) { bs = s; best = q; } } }
@@ -442,13 +528,16 @@ function sinceTxt(iso) { if (!iso) return ''; const d = new Date(iso), n = new D
 // the line-wide ones and those of your station come first; the rest wait behind a tap
 function drawNotes() {
   const n = $('notes'), k = JSON.stringify(notes) + me; if (n.dataset.k === k) return; n.dataset.k = k;
-  const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x), mine = x => !x.station || x.station === name(me), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
-  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && 'Ver más'].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? 'Ver menos' : 'Ver más'].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
-  const now = L.filter(mine), later = L.filter(x => !mine(x)), out = now.map(item);
-  if (later.length) { const d = el('details', 'more-n'), s = el('summary'); s.append(later.length === 1 ? `Otro aviso: ${later[0].station}` : `${later.length} avisos en otras estaciones`); s.insertAdjacentHTML('beforeend', icon('down')); d.append(s, ...later.map(item)); out.push(d); }
-  n.hidden = !L.length; n.replaceChildren(...out);
+  const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x), here = new Set(busPat.flatMap((p, i) => callAt(i, me) >= 0 ? [p.line] : [])), mine = x => x.lines ? x.lines.some(l => here.has(l)) : towns.get(me).st.length > 0 && (!x.station || towns.get(me).st.some(k => name(k) === x.station)), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
+  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.lines ? `${x.kind === 'cut' ? 'Paradas anuladas' : 'Aviso'} en ${x.lines.join(', ')}` : x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && 'Ver más'].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? 'Ver menos' : 'Ver más'].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
+  // one foldable group per means of transport; its title already says the worst of what is inside
+  const out = [['tren', 'Tren', L.filter(x => mine(x) && !x.lines)], ['bus', 'Bizkaibus', L.filter(x => mine(x) && x.lines)], ['otros', 'Otras estaciones', L.filter(x => !mine(x) && !x.lines && towns.get(me).st.length)]].filter(g => g[2].length).map(([id, title, G]) => {
+    const d = el('details', 'ng ' + G[0].kind), s = el('summary'), t = el('span'); t.append(el('strong', '', title), el('em', '', id === 'otros' ? [...new Set(G.map(x => x.station))].join(', ') : `${G[0].lines ? G[0].kind === 'cut' ? 'Paradas anuladas' : 'Cambios' : KIND[G[0].kind]}${G.length > 1 ? ` y ${G.length - 1} más` : ''}`));
+    s.innerHTML = icon(G[0].kind === 'cut' || G[0].kind === 'delay' ? 'alert' : 'info'); s.append(t); s.insertAdjacentHTML('beforeend', icon('down')); d.open = store.get('avisos-' + id) === '1'; d.ontoggle = () => store.set('avisos-' + id, d.open ? '1' : '0'); d.append(s, ...G.map(item)); return d;
+  });
+  n.hidden = !out.length; n.replaceChildren(...out);
 }
-if (FEED) { $('how').textContent = 'La hora es siempre la actual y los trenes siguen los datos en directo de Renfe: posición, retrasos y cancelaciones. Si un tren no envía posición, va según su horario.'; }
+if (FEED) { $('how').textContent = 'La hora es siempre la actual. Trenes y buses siguen los datos en directo de Renfe y de Bizkaibus: posición, retrasos y avisos. Si alguno no envía su posición, va según su horario.'; }
 
 // ---------- loop
 // excavation that follows the chosen train through a tunnel, or shows an underground station
@@ -480,12 +569,12 @@ function frame(t) {
   if (introAt && t > introAt) { introAt = 0; if (mode === 'both') look('side'); }
   dtF = dt; syncTrains(c); dig(dt); camera(dt); shiftView(dt);
   const dist = mode === 'cab' ? 260 : cam.position.distanceTo(ctl.target);
-  if (t - tl > 60) { light(dist); tl = t; { let i = 0; for (const o of live.values()) if (o.on && i < MAXT) trail.value[i++].set(o.w.d, o.w.stop ? 0 : o.dir); while (i < MAXT) trail.value[i++].set(-1e6, 0); } } else { V.subVectors(sun.position, sun.target.position); sun.target.position.copy(ctl.target); sun.position.copy(ctl.target).add(V); }
+  if (t - tl > 60) { light(dist); tl = t; { let i = 0; for (const o of live.values()) if (o.on && !o.t.bus && i < MAXT) trail.value[i++].set(o.w.d, o.w.stop ? 0 : o.dir); while (i < MAXT) trail.value[i++].set(-1e6, 0); } } else { V.subVectors(sun.position, sun.target.position); sun.target.position.copy(ctl.target); sun.position.copy(ctl.target).add(V); }
   cam.near = mode === 'cab' ? .35 : clamp(dist * .02, .4, 200); cam.far = Math.max(26000, dist * 3); cam.updateProjectionMatrix();
-  const k = clamp((dist - 700) / 2500, 0, 1); for (const r of ribbons) { r.visible = mode !== 'cab' && k > .05; r.material.depthTest = k < .05; r.position.y = k < .05 ? -2.94 : 0; r.material.uniforms.len.value = clamp(dist * .09, 120, 4200); r.material.uniforms.a.value = k < .05 ? .85 : clamp((k - .05) * 3, 0, 1); r.material.uniforms.px.value = 2.6 / innerHeight * Math.tan(cam.fov * Math.PI / 360) * (k < .05 ? 0 : 1.1); }
-  const o = live.get(sel) || [...live.values()].find(q => q.on); head.intensity = o?.on && o.tun && dist < 1500 && mode !== 'free' ? 700 : 0;
+  const k = clamp((dist - 700) / 2500, 0, 1); if (k > .05 && kinds !== 'tren' && !tween && odd % 3 === 0) busLines(); for (const r of ribbons) { r.visible = mode !== 'cab' && k > .05 && (r.userData.show?.() ?? true); r.material.depthTest = k < .05; r.position.y = k < .05 ? -2.94 : 0; r.material.uniforms.len.value = clamp(dist * .09, 120, 4200); r.material.uniforms.a.value = k < .05 ? .85 : clamp((k - .05) * 3, 0, 1); r.material.uniforms.px.value = 2.6 / innerHeight * Math.tan(cam.fov * Math.PI / 360) * (k < .05 ? 0 : 1.1) * (r.userData.thin || 1); }
+  const o = live.get(sel) || [...live.values()].find(q => q.on && !q.t.bus); head.intensity = o?.on && o.tun && dist < 1500 && mode !== 'free' ? 700 : 0;
   if (head.intensity) { const T = tracks[o.t.l]; T.at(o.w.d + o.dir * (o.g.userData.len + 1), A); T.at(o.w.d + o.dir * 90, B); head.position.set(A.x, A.y + 3.2, A.z); head.target.position.copy(B); }
-  rails.visible = dist < 14000;
+  rails.visible = dist < 14000; stopsB.mesh.visible = dist < 2600;
   world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1300 && !(tween && dist > 700)); sparks(); if (perf(t)) resize();
   if (rails.visible) rails.barriers(dt, live);
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
@@ -499,7 +588,7 @@ function frame(t) {
   }
 }
 // first pass: whole world at low detail before the curtain lifts
-const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); step(5 / 7 + 2 / 7 * (1 - left / world.tiles.length)); await nextFrame(); }
+const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); step(7 / 9 + 2 / 9 * (1 - left / world.tiles.length)); await nextFrame(); }
 setMode('free'); view(false); syncTrains(clock()); setMe(me, false, false); show('here'); if (FEED) poll(); intro.leave(); step(1); say('Salimos'); if (!calm) await new Promise(r => setTimeout(r, 650)); $('load').classList.add('cover'); await new Promise(r => setTimeout(r, calm ? 0 : 420)); intro.stop(); removeEventListener('resize', onSize); resize(); prev = performance.now(); renderer.setAnimationLoop(frame);
 setTimeout(() => { $('load').classList.add('bye'); document.body.classList.remove('loading'); }, calm ? 0 : 120); setTimeout(() => $('load').remove(), 1500); overview(calm ? 1 : 2400);
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); setTimeout(() => { if (!chosen) pick(); else if (!touched) goMe(3600); }, calm ? 0 : 2900);

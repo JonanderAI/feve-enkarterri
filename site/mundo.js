@@ -19,6 +19,7 @@ const HOLE = `uniform vec4 cut;uniform vec2 cutD;
 float hole(vec2 p){p-=cut.xy;p=vec2(dot(p,cutD)/1.3,p.y*cutD.x-p.x*cutD.y);float a=atan(p.y,p.x);return length(p)/(cut.z*(1.+.07*sin(a*2.+1.)+.06*sin(a*3.+2.2)+.035*sin(a*5.+.6)+.015*sin(a*11.)));}
 float grain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}
 `, rim = a => 1 + .07 * Math.sin(a * 2 + 1) + .06 * Math.sin(a * 3 + 2.2) + .035 * Math.sin(a * 5 + .6) + .015 * Math.sin(a * 11);
+const t0 = new THREE.Vector3();
 export class World {
   constructor(scene, data) {
     Object.assign(this, { scene, map: data.mapa, bld: data.edificios });
@@ -35,6 +36,18 @@ export class World {
       this.tiles.push({ x, y, k: x + ',' + y, cx: (x + .5) * W, cz: (y + .5) * W, lvl: -1 });
     }
     this.mats = this.materials();
+  }
+  // everything around the detailed map: one coarse relief with the sea, so the land never ends in white
+  makeFar(d) {
+    const n = d.h.length, S = d.s, p = new Float32Array(n * n * 3), c = new Float32Array(n * n * 3), ix = [], H = d.h.map(r => cum(r)), land = new THREE.Color(PAL[this.style].land), sea = new THREE.Color('#b4d2e8'), t = new THREE.Color(), nw = new THREE.Vector3(), L = new THREE.Vector3(-.62, .62, .42).normalize();
+    const X0 = this.x0 * W + 600, X1 = (this.x0 + this.nx) * W - 600, Z0 = this.y0 * W + 600, Z1 = (this.y0 + this.ny) * W - 600, at = (i, j) => H[Math.max(0, Math.min(n - 1, j))][Math.max(0, Math.min(n - 1, i))] * RELIEF;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = d.x + i * S, z = d.z + j * S, y = at(i, j), o = (j * n + i) * 3, wet = H[j][i] === 0; p[o] = x; p[o + 1] = x > X0 && x < X1 && z > Z0 && z < Z1 ? y - 260 : wet ? -3 : y; p[o + 2] = z;
+      nw.set(at(i - 1, j) - at(i + 1, j), 2 * S, at(i, j - 1) - at(i, j + 1)).multiply(t0.set(2.2, 1, 2.2)).normalize(); const k = Math.max(.8, Math.min(1.14, 1 + (nw.dot(L) - .638) * .4)) * (1 - (1 - nw.y) * .2); t.copy(wet ? sea : land); if (!wet) t.multiplyScalar(k); c[o] = t.r; c[o + 1] = t.g; c[o + 2] = t.b;
+    }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals();
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);\n#include <opaque_fragment>'); }; const o = this.far = new THREE.Mesh(g, m); o.frustumCulled = false; this.scene.add(o);
   }
   // 1 inside the navigable zone, near 0 outside it
   zone(x, z) {
@@ -74,6 +87,12 @@ export class World {
     this.grade = {}; for (const p of [...tracks, ...this.via.x]) for (const q of p) if (!q[3]) for (const i of new Set([Math.floor((q[0] - 26) / W), Math.floor((q[0] + 26) / W)])) for (const j of new Set([Math.floor((q[1] - 26) / W), Math.floor((q[1] + 26) / W)])) (this.grade[i + ',' + j] ||= []).push(q);
   }
   h(x, z) { return this.h0(x, z) + this.lift(x, z) - this.carve(x, z); }
+  // height of the road surface: over bridges and level crossings, down underpasses, never into a river bed
+  roadY(x, z) {
+    let y = null, b = 1e9; const i = Math.floor(x / 16), j = Math.floor(z / 16); for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of this.decks?.[(i + a) + ',' + (j + c)] || []) { const e = Math.hypot(q[0] - x, q[1] - z); if (e < q[3] && e < b) { b = e; y = q[2]; } } if (y != null) return y;
+    for (const [X, Z, end, top, fx, fz] of this.ramps || []) { const u = (x - X) * fx + (z - Z) * fz, o = Math.abs((x - X) * fz - (z - Z) * fx); if (Math.abs(u) < end && o < 7) return Math.max(top(u), this.h(x, z)); }
+    const c = this.carve(x, z), h = this.h(x, z); if (c < .15) return h; for (const q of this.via.c) for (let n = 1; n < q.length; n += 2) if (Math.abs(q[n] - x) < 18 && Math.abs(q[n + 1] - z) < 18) return h; return h + c;
+  }
   // earthworks: near the line the ground meets the foot of the ballast, and eases back to the real relief further out
   lift(x, z) {
     const i = Math.floor(x / W), j = Math.floor(z / W), k = i + ',' + j; if (!this.fine[k]) return 0; const m = (this.up ||= {})[k] ??= this.liftGrid(i, j, k); if (!m) return 0;
@@ -100,7 +119,8 @@ export class World {
       for (const q of cuts) { const n = (q.length - 1) / 2, t = Math.round(n * (.1 + .3 * v / 128)); g.lineWidth = q[0] + w * .7; path(q.slice(0, 1 + (n - t) * 2), 1 + t * 2, ox, oz); g.stroke(); }
     }
     g.fillStyle = '#808080'; for (const rings of m.w || []) { g.beginPath(); for (const q of rings) { for (let n = 0; n < q.length; n += 2) n ? g.lineTo(q[n], q[n + 1]) : g.moveTo(q[n], q[n + 1]); g.closePath(); } g.fill('evenodd'); }
-    g.strokeStyle = '#000'; g.lineWidth = 17; g.lineCap = 'butt';            // the railway keeps its embankment
+    g.strokeStyle = '#000'; g.lineWidth = 17; g.lineCap = 'butt';            // the railway keeps its embankment, and so do the roads that run along a bank
+    for (const q of this.via.k || []) { g.lineWidth = q[0] + 7; path(q, 1, ox, oz); g.stroke(); } g.lineWidth = 17;
     for (const T of [this.via.B.p, this.via.S.p, ...this.via.x]) { g.beginPath(); let on = false; for (const p of T) { if (p[3] || !inT(p[0], p[1])) { on = false; continue; } on ? g.lineTo(p[0] - ox, p[1] - oz) : g.moveTo(p[0] - ox, p[1] - oz); on = true; } g.stroke(); }
     const d = g.getImageData(0, 0, 256, 256).data, o = new Uint8Array(65536); for (let n = 0; n < 65536; n++) o[n] = d[n * 4]; return o;
   }
@@ -213,7 +233,7 @@ if(wat>.01){float rip=ns(vWp.xz*.09+uT*.13)+ns(vWp.xz*.23-uT*.19);diffuseColor.r
 outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);   // soft shade: slopes and shadows never go dark
 if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2.2;
 #include <opaque_fragment>`)
-        .replace('#include <fog_fragment>', '#include <fog_fragment>\nfloat gz=dot(gl_FragColor.rgb,vec3(.33));gl_FragColor.rgb=mix(mix(fm,vec3(gz),.28),gl_FragColor.rgb,smoothstep(.12,.8,vZo));gl_FragColor.rgb=mix(fm,gl_FragColor.rgb,smoothstep(.01,.12,vZo));');
+        ;
     });
     const m = new THREE.Mesh(g, mt);
     m.position.set(t.x * W, 0, t.y * W); m.receiveShadow = true; return m;
@@ -300,8 +320,10 @@ const boxG = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y
 // road bridges over the rivers and flyovers over the line
 function decks(world, G) {
   const M = world.mats, top = { p: [], i: [] }, bod = { p: [], i: [] };
+  const H = world.decks = {}, mark = (x, z, y, w) => { (H[Math.floor(x / 16) + ',' + Math.floor(z / 16)] ||= []).push([x, z, y, w / 2 + 2]); };
   const run = (pts, w, y, low) => {                // ribbon with parapets; `low` gives the bottom of its sides
     let a = -1, b = -1, d = 0; const D = pts.map((v, i) => i ? d += Math.hypot(v[0] - pts[i - 1][0], v[1] - pts[i - 1][1]) : 0), ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    for (let k = 0; k < pts.length - 1; k++) for (let e = 0; e < 1; e += .25) mark(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * e, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * e, y[k] + (y[k + 1] - y[k]) * e, w);
     pts.forEach(([x, z], k) => {
       const m = pts[Math.max(0, k - 1)], n = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(n[0] - m[0], n[1] - m[1]) || 1, sx = -(n[1] - m[1]) / l * w / 2, sz = (n[0] - m[0]) / l * w / 2, Y = y[k], L = low[k], r = .02 + .6 * ease(Math.min(D[k], d - D[k]) / 9);
       const o = top.p.length / 3; top.p.push(x - sx, Y, z - sz, x + sx, Y, z + sz); if (a >= 0) top.i.push(a, a + 1, o, a + 1, o + 1, o); a = o;
@@ -393,10 +415,10 @@ export async function buildRailway(world, tracks, split, names, via, under) {
   }
   for (const P of via[2]) if (P.length > 2) await lay(P, Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), 0, { low: .03 });
   // level crossings: the road itself climbs over the rails, with its kerbs and stop lines; slim barriers on both sides
-  const arms = []; { const rp = [], ri = [], kp = [], ki = [], gp = [], gi = [], sp = [], si = [], ep = [], ei = []; for (const [x, z, y0, a, r, w0, l, d] of world.via.n) {
-    const y = y0 * RELIEF, fx = Math.sin(r), fz = Math.cos(r), tx = Math.sin(a), tz = Math.cos(a), w = w0 - .6, H = w / 2, sn = Math.max(.42, Math.abs(tx * fz - tz * fx)), flat = 1.9 / sn, end = 13 / sn;
+  const arms = [], ramps = world.ramps = []; { const rp = [], ri = [], kp = [], ki = [], gp = [], gi = [], sp = [], si = [], ep = [], ei = []; for (const [x, z, y0, a, r, w0, l, d, wide = 0] of world.via.n) {
+    const y = y0 * RELIEF, fx = Math.sin(r), fz = Math.cos(r), tx = Math.sin(a), tz = Math.cos(a), w = w0 - .6, H = w / 2, sn = Math.max(.42, Math.abs(tx * fz - tz * fx)), flat = (1.9 + wide) / sn, end = (13 + wide) / sn;
     const top = u => { const k = Math.min(1, Math.max(0, (Math.abs(u) - flat) / (end - flat))), e = k * k * (3 - 2 * k), g = world.h(x + fx * end * Math.sign(u || 1), z + fz * end * Math.sign(u || 1)) - .75; return (y + .135) * (1 - e) + g * e; };
-    let p = -1, q = -1, c = -1, e0 = -1, e1 = -1; const N = 22; for (let n = 0; n <= N; n++) { const u = (n / N * 2 - 1) * end, h = top(u), at = (o, dy) => [x + fx * u + fz * o, h + dy, z + fz * u - fx * o]; p = strip(rp, ri, p, [at(-H, 0), at(H, 0)]); q = strip(kp, ki, q, [at(-H - .5, 0), at(-H, 0)]); c = strip(kp, ki, c, [at(H, 0), at(H + .5, 0)]); e0 = strip(ep, ei, e0, [at(-H - 2.6, -1.7), at(-H - .5, 0)]); e1 = strip(ep, ei, e1, [at(H + .5, 0), at(H + 2.6, -1.7)]); }
+    ramps.push([x, z, end, u => top(u), fx, fz]); let p = -1, q = -1, c = -1, e0 = -1, e1 = -1; const N = 22; for (let n = 0; n <= N; n++) { const u = (n / N * 2 - 1) * end, h = top(u), at = (o, dy) => [x + fx * u + fz * o, h + dy, z + fz * u - fx * o]; p = strip(rp, ri, p, [at(-H, 0), at(H, 0)]); q = strip(kp, ki, q, [at(-H - .5, 0), at(-H, 0)]); c = strip(kp, ki, c, [at(H, 0), at(H + .5, 0)]); e0 = strip(ep, ei, e0, [at(-H - 2.6, -1.7), at(-H - .5, 0)]); e1 = strip(ep, ei, e1, [at(H + .5, 0), at(H + 2.6, -1.7)]); }
     for (const o of [-.63, -.41, .41, .63]) { let g = -1; for (const v of [-1, 1]) { const m = v * (H / sn), X = x + tx * m, Z = z + tz * m, at = b => [X + tz * (o + b), y + .142, Z - tx * (o + b)]; g = strip(gp, gi, g, [at(-.045), at(.045)]); } }
     for (const s of [-1, 1]) {
       const st = flat + 2.6, u = st * s, side = -s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) g = strip(sp, si, g, [[x + fx * v + fz * o0, top(v) + .02, z + fz * v - fx * o0], [x + fx * v + fz * o1, top(v) + .02, z + fz * v - fx * o1]]); }; line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
@@ -407,7 +429,7 @@ export async function buildRailway(world, tracks, split, names, via, under) {
     const road = std({ color: 0xf1f3f6 }), kerb = std({ color: 0xa7b1c0 }), gap = std({ color: 0x707a87 }), mark = std({ color: 0xa3adbb }); mk(rp, ri, road); mk(kp, ki, kerb); mk(gp, gi, gap); mk(sp, si, mark); mk(ep, ei, std({ color: 0xe9edf2 })); }
   const bar = new THREE.InstancedMesh(mergeColored(Array.from({ length: 6 }, (_, i) => [new THREE.BoxGeometry(.06, .1, 1 / 6).translate(0, 0, (i + .5) / 6), i & 1 ? [.8, .2, .24] : [.98, .98, .98]])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), Math.max(1, arms.length)); bar.castShadow = true; bar.frustumCulled = false; G.add(bar);
   const bq = new THREE.Quaternion(), be = new THREE.Euler(0, 0, 0, 'YXZ'), bm = new THREE.Matrix4(), bp = new THREE.Vector3(), bs = new THREE.Vector3(); let first = true;
-  G.barriers = (dt, live) => { let ch = first; first = false; arms.forEach((a, i) => { let near = false; for (const o of live.values()) if (o.on && (o.t.l === 'S') === !!a.l || o.on && !a.l && o.w.d < split * tracks[0].step) if (Math.abs(o.w.d - a.d) < 60 || (a.d - o.w.d) * o.dir > 0 && Math.abs(o.w.d - a.d) < 420) { near = true; break; } const t = near ? 1 : 0; if (a.u !== t || ch) { const v = a.u + Math.sign(t - a.u) * Math.min(Math.abs(t - a.u), dt * .32); a.u = v; ch = true; const e = v * v * (3 - 2 * v); bar.setMatrixAt(i, bm.compose(bp.set(a.x, a.y, a.z), bq.setFromEuler(be.set(-(1 - e) * 1.42, a.r, 0)), bs.set(1, 1, a.len))); } }); if (ch) bar.instanceMatrix.needsUpdate = true; };
+  G.barriers = (dt, live) => { let ch = first; first = false; arms.forEach((a, i) => { let near = false; for (const o of live.values()) if (!o.t.bus) if (o.on && (o.t.l === 'S') === !!a.l || o.on && !a.l && o.w.d < split * tracks[0].step) if (Math.abs(o.w.d - a.d) < 60 || (a.d - o.w.d) * o.dir > 0 && Math.abs(o.w.d - a.d) < 420) { near = true; break; } const t = near ? 1 : 0; if (a.u !== t || ch) { const v = a.u + Math.sign(t - a.u) * Math.min(Math.abs(t - a.u), dt * .32); a.u = v; ch = true; const e = v * v * (3 - 2 * v); bar.setMatrixAt(i, bm.compose(bp.set(a.x, a.y, a.z), bq.setFromEuler(be.set(-(1 - e) * 1.42, a.r, 0)), bs.set(1, 1, a.len))); } }); if (ch) bar.instanceMatrix.needsUpdate = true; };
   // turnouts: long sleepers laid over the painted ones, growing until the two tracks are apart
   { const p = [], ix = [], c = []; for (const [x, z, y, a, w] of world.via.t) { const fx = Math.sin(a), fz = Math.cos(a), h = y * RELIEF + .014, H = w / 2, n = p.length / 3, q = (s, f) => p.push(x + fz * s + fx * f, h, z - fx * s + fz * f); q(-H, -.1); q(H, -.1); q(-H, .1); q(H, .1); ix.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
     const o = mk(p, ix, std({ color: 0xcdd3db })); if (o) o.castShadow = false; }

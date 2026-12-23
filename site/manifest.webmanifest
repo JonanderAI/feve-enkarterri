@@ -1,7 +1,7 @@
 {
-  "name": "Feve Enkarterri: horarios en directo",
-  "short_name": "Feve Enkarterri",
-  "description": "Horarios, retrasos y posición de los trenes de FEVE entre Bilbao, Balmaseda y Karrantza.",
+  "name": "Transporte Enkarterri",
+  "short_name": "Enkarterri",
+  "description": "Trenes y Bizkaibus de Enkarterri: horarios, retrasos y posición en directo.",
   "lang": "es",
   "id": "./",
   "start_url": "./",
