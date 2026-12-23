@@ -18,4 +18,4 @@ export async function compose(t, get) {
   { const mid = ' → ', room = F.head.at[2] - width(mid, 'head'), a = width(t.from, 'head'), b = width(t.dest, 'head'), ma = a + b <= room ? a + 1 : Math.max(room - b, Math.min(a + 1, room / 2)); const x = put(t.from, 'head', F.head.at[0], F.head.at[1], ma), y = put(mid, 'head', x ?? F.head.at[0] + Math.min(a, ma), F.head.at[1], 999); put(t.dest, 'head', y ?? F.head.at[0] + Math.min(a, ma) + width(mid, 'head'), F.head.at[1], room - Math.min(a, ma) + 2); }
   return write([...P.C.filter(c => c[0] !== 'IDAT' && c[0] !== 'IEND'), ['IDAT', await pipe(P.raw, new CompressionStream('deflate'))], ['IEND', new Uint8Array()]]);
 }
-export const draw = t => compose(t, async f => { const r = await fetch(SITE + f, { cf: { cacheTtl: 3600 } }); if (!r.ok) throw new Error(f); return r.arrayBuffer(); });
+export const draw = t => compose(t, async f => { const r = await fetch(SITE + f + '?3', { cf: { cacheTtl: 3600 } }); if (!r.ok) throw new Error(f); return r.arrayBuffer(); });
