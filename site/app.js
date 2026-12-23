@@ -210,6 +210,8 @@ const rankOf = o => o.id === sel ? 0 : nextIds.has(o.id) ? 1 : o.t.bus ? 3 : 2; 
 // there is room: first what is coming to your town, with its minutes. Those that crowd together become one disc with a number.
 let laidAt = 0, laidKey = '', plan = new Map();
 const D = 26, measure = (o, k, el, q) => { const L = o.lab ||= {}; if (L.k !== k) { L.k = k; L.w = 0; } if (!L.w) { const t = el.querySelector(q); L.w = t.scrollWidth; } return L.w; };
+// a bus stop beside a station of the same town goes under the station's name
+const nearRail = s => s.twin ??= stations.some(q => townOf[q.s] === townOf[s.s] && Math.hypot(q.p.x - s.p.x, q.p.z - s.p.z) < 220);
 function pins() {
   const inTun = mode === 'cab' && live.get(sel)?.tun, so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null, track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [], cars = [], marks = [], dist = dist0(), wide = dist > 2600;
   for (const o of [...live.values()].sort((a, b) => rankOf(a) - rankOf(b))) {
@@ -223,7 +225,7 @@ function pins() {
   }
   const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
   for (const s of order) {
-    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
+    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, twin = !mineB && !pn.includes(s.s) && !(route && so) && nearRail(s), q = !twin && !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
     if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.setAttribute('aria-label', name(s.s)); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); addStop(s, s.b, q, mineB ? 0 : pn.includes(s.s) ? 1 : 5, 10);
   }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
@@ -253,13 +255,15 @@ function arrange(cars, marks, wide) {
 let tween = null;
 const offset = (dist, polar, yaw) => new THREE.Vector3(Math.sin(polar) * Math.sin(yaw), Math.cos(polar), Math.sin(polar) * Math.cos(yaw)).multiplyScalar(dist);
 const yawNow = () => Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z);
+let flat2 = store.get('plano') === '1';
 function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
+  if (flat2) { polar = .001; yaw = 0; }
   if (typeof p === 'object' && p.isVector3) mode === 'free' || setMode('free');
   const g = typeof p === 'function' ? p : () => p, a = new THREE.Vector3().subVectors(cam.position, ctl.target), d = Math.max(1, a.length()), y0 = Math.atan2(a.x, a.z);
   tween = { t0: performance.now(), ms: calm ? 1 : ms, q0: ctl.target.clone(), get: g, d0: d, d1: dist, p0: Math.acos(clamp(a.y / d, -1, 1)), p1: polar, y0, y1: y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)), up: Math.min(1.1, Math.max(0, Math.log(Math.max(1, ctl.target.distanceTo(g()) / Math.max(d, dist))) * .8)) };
 }
 let lookV = 'side';
-function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
+function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f || flat2; ctl.enableRotate = !flat2; ctl.maxPolarAngle = flat2 ? .001 : 1.5; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f && !flat2 ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f && !flat2 ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
 const last = new THREE.Vector3(), okT = new THREE.Vector3(18500, 80, 8600);
 let offY = 0, offX = 0;
 function shiftView(dt) {                       // keeps the subject in the part of the screen the panels leave free
@@ -282,11 +286,16 @@ function both(o, S) {                          // framing that holds train and s
 function look(v) {                             // both | side | top | cab
   const o = live.get(sel); if (!o?.on) return; lookV = v; tween = null; introAt = 0;
   if (v === 'both') { const S = anchor(o); if (!S) return look('side'); setMode('both'); last.copy(o.pos); const q = both(o, S); fly(() => both(o, S).p, q.d, q.pol, q.yaw, 2200); return; }
-  if (v === 'cab') { setMode('cab'); if (mobile.matches) setH(1); return; }
+  if (v === 'cab') { if (flat2) setFlat(false, true); setMode('cab'); if (mobile.matches) setH(1); return; }
   if (mobile.matches && mode === 'cab') { setMode('follow'); setH(1); }
   setMode('follow'); last.copy(o.pos); const far = cam.position.distanceTo(o.pos) > 1500;
   if (v === 'top') fly(() => o.pos, near(o.t.bus ? 190 : 380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(o.t.bus ? 66 : 122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
 }
+function setFlat(on, quiet) {
+  flat2 = on; store.set('plano', on ? '1' : ''); document.body.classList.toggle('flat', on); $('dbtn').textContent = on ? '3D' : '2D'; $('dbtn').setAttribute('aria-label', on ? _t('Ver el mapa en 3D') : _t('Ver el mapa en 2D')); $('dbtn').title = $('dbtn').getAttribute('aria-label'); if (quiet) return;
+  setMode(mode); if (live.get(sel)?.on && mode !== 'free') look(lookV === 'cab' ? 'side' : lookV); else fly(ctl.target.clone(), dist0(), 1, on ? 0 : .5, 1100);
+}
+$('dbtn').onclick = () => { buzz(); setFlat(!flat2); }; setFlat(flat2, true); setMode(mode);
 const dist0 = () => cam.position.distanceTo(ctl.target);
 function camera(dt) {
   const o = live.get(sel);
@@ -300,7 +309,7 @@ function camera(dt) {
     // the aim closes in at the pace of the zoom, so the target drifts evenly across the screen
     const k = u === 1 ? 1 : w.d1 < w.d0 ? 1 - (1 - e) * Math.min(1, d / w.d0) : e * Math.min(1, d / w.d1); ctl.target.lerpVectors(w.q0, w.get(), k); cam.position.copy(ctl.target).add(offset(d, lerp(w.p0, w.p1, e), lerp(w.y0, w.y1, e))); if (u === 1) tween = null;
   } else if (mode === 'both' && o?.on) {
-    const S = anchor(o); if (!S) setMode('follow'); else { const q = both(o, S), k = 1 - Math.exp(-dt * 1.6); V.subVectors(cam.position, ctl.target); const l = V.length(), pol = Math.acos(clamp(V.y / l, -1, 1)), y = Math.atan2(V.x, V.z), dy = Math.atan2(Math.sin(q.yaw - y), Math.cos(q.yaw - y)); ctl.target.lerp(q.p, k); cam.position.copy(ctl.target).add(offset(l * (q.d / l) ** k, pol + (q.pol - pol) * k, y + dy * k)); }
+    const S = anchor(o); if (!S) setMode('follow'); else { const q = both(o, S), k = 1 - Math.exp(-dt * 1.6); if (flat2) { q.pol = .001; q.yaw = 0; } V.subVectors(cam.position, ctl.target); const l = V.length(), pol = Math.acos(clamp(V.y / l, -1, 1)), y = Math.atan2(V.x, V.z), dy = Math.atan2(Math.sin(q.yaw - y), Math.cos(q.yaw - y)); ctl.target.lerp(q.p, k); cam.position.copy(ctl.target).add(offset(l * (q.d / l) ** k, pol + (q.pol - pol) * k, y + dy * k)); }
   }
   if (mode === 'free' && !tween) { if (world.zone(ctl.target.x, ctl.target.z) > .3) okT.copy(ctl.target); else { V.subVectors(okT, ctl.target); V.y = 0; ctl.target.add(V); cam.position.add(V); } const g = world.h(ctl.target.x, ctl.target.z); ctl.target.y += (g - ctl.target.y) * .1;  }
   if (!tween && digR > 5 && (mode === 'follow' || mode === 'both')) { V.subVectors(cam.position, ctl.target); const l = V.length(), p = Math.acos(clamp(V.y / l, -1, 1)); if (p > .66) cam.position.copy(ctl.target).add(offset(l, p - (p - .66) * Math.min(1, dt * 2), Math.atan2(V.x, V.z))); }
@@ -319,7 +328,7 @@ function show(t) {
 }
 function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; $('detail').style.display = detail ? 'contents' : 'none'; $('detail').hidden = !detail; sheet.classList.toggle('wide', !detail && tab === 'full' && fullView); if (mobile.matches && (detail || tab !== 'full')) setH(1); if (!detail) fresh($('p-' + tab)); }
 let introAt = 0;                                 // when the opening view hands over to the close one
-function select(id, v) { const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
+function select(id, v) { const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'side'); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
 function deselect() { sel = still = null; busRoute(null); if (mode !== 'free') setMode('free'); view(false); draw(); }
 const badge = t => { const b = el('span', 'bd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${t.bus ? 'bus' : 'tren'}"/></svg>`; b.append(t.badge); return b; };
 const eta = m => { if (m < .7) return _t('ahora'); m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h` + (m % 60 ? ` ${m % 60} min` : ""); };
@@ -426,7 +435,9 @@ function drawHours(c) {
   { const h = el('p', 'hw'); h.append(el('strong', '', _t('Salidas de {0}', mine ? townName(me) : name(L[0].t.s[0][0]))), el('span', '', _t('Primero {0}, último {1}', hm(L[0].m), hm(L.at(-1).m)))); out.append(h); }
   const g = new Map(); for (const x of L) { const k = Math.floor(x.m / 60); if (!g.has(k)) g.set(k, []); g.get(k).push(x); } const box = el('div', 'hrs'); box.style.setProperty('--k', L[0].t.color);
   { const old = L.filter(passed).length; if (old) { const b = el('button', 'more', showPast ? _t('Ocultar los que ya han salido') : _t('Ver {0} que ya han salido', old)); b.onclick = () => { showPast = !showPast; draw(); }; box.append(b); } if (old === L.length && !showPast) box.append(el('p', 'empty', _t('Hoy ya no queda ninguno. Elige otro día.'))); }
-  for (const [k, X] of g) { if (!showPast && X.every(passed)) continue; const row = el('div', 'hr' + (X.every(passed) ? ' past' : '') + (today && k === Math.floor(c.min / 60) ? ' now' : '')), q = el('div'); row.append(el('b', '', String(k % 24)), q); for (const x of X) { const cx = isGone(x.t, d), b = el('button', (x === nx ? 'nx' : passed(x) ? 'past' : '') + (cx ? ' cx' : ''), hm(x.m).split(':')[1]); if (x.late && !passed(x) && !cx) b.append(el('sup', '', '+' + x.late)); b.setAttribute('aria-label', hm(x.m) + (cx ? ', ' + _t('cancelado') : '')); b.onclick = () => open(x.t, d); q.append(b); } box.append(row); }
+  // the hours whole, in three parts of the day
+  let part = '', grid; for (const x of [...g.values()].flat()) { if (!showPast && passed(x)) continue; const h = x.m / 60, q = h < 14 ? _t('Mañana') : h < 21 ? _t('Tarde') : _t('Noche'); if (q !== part) { part = q; box.append(el('h4', '', q), grid = el('div', 'hg')); }
+    const cx = isGone(x.t, d), b = el('button', (x === nx ? 'nx' : passed(x) ? 'past' : '') + (cx ? ' cx' : ''), hm(x.m)); if (x.late && !passed(x) && !cx) b.append(el('sup', '', '+' + x.late)); b.setAttribute('aria-label', hm(x.m) + (cx ? ', ' + _t('cancelado') : '')); b.onclick = () => open(x.t, d); grid.append(b); }
   out.append(box); const y = $('tt').scrollTop; $('tt').replaceChildren(out); $('tt').scrollTop = y;
 }
 function drawBusTable(c) {
@@ -454,7 +465,7 @@ function drawDetail() {
     $('tl').textContent = stop ? end ? _t('Final de trayecto') : _t('Parado en') : _t('Próxima parada'); $('tn').textContent = name(n[0]);
     $('tm').replaceChildren(...(stop ? end ? [] : o.m < S0[0][2] ? [hm(S0[0][2])] : [el('small', '', _t('sale ')), in1 < .5 ? _t('ahora') : `${Math.ceil(in1)}`, el('small', '', in1 < .5 ? '' : 'min')] : in1 < .6 ? [_t('Llegando')] : [String(Math.round(in1)), el('small', '', 'min')])); $('tm').classList.toggle('go', !stop && in1 < .6);
     $('tw').hidden = stop; $('tw').firstChild.style.width = f * 100 + '%'; $('tw').lastChild.style.left = `calc(${f * 100}% - ${f * 7}px)`; $('te').hidden = true; $('te').firstChild.textContent = `Desde ${short(S0[w.i][0])}`; $('te').lastChild.textContent = m > 950 ? `a ${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km` : `a ${Math.round(m / 10) * 10} m`;
-    const F = [[_t('Retraso'), o.gps ? o.rep >= 1 ? t.bus ? _t('Unos {0} min', o.rep) : `${o.rep} min` : _t('Ninguno') : _t('Sin señal')], [_t('Velocidad'), stop ? _t('Parado') : _t('Unos {0} km/h', Math.round(w.v))], ...(via ? [[stop ? _t('Está en') : _t('Entrará por'), _t('Vía {0}', via)]] : []), [_t('Sale de'), `${short(S0[0][0])}, ${hm(S0[0][2])}`], [_t('Llega a'), `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.round(drift(o.late, S0.at(-1)[1], o.m0)) : 0))}`], ...(t.bus ? [[_t('Línea'), `${t.badge}, Bizkaibus`]] : [[_t('Tren'), t.n], [_t('Modelo'), t.l === 'B' ? _t('Serie 3600, eléctrico') : _t('Serie 2400, diésel')]])];
+    const F = [[_t('Retraso'), o.gps ? o.rep >= 1 ? t.bus ? _t('Unos {0} min', o.rep) : `${o.rep} min` : _t('Ninguno') : _t('Sin señal')], ...(o.gps && o.kmh && Date.now() - o.kmh.at < 24e4 ? [[_t('Velocidad media'), _t('Unos {0} km/h', Math.round(o.kmh.v))]] : []), ...(via ? [[stop ? _t('Está en') : _t('Entrará por'), _t('Vía {0}', via)]] : []), [_t('Sale de'), `${short(S0[0][0])}, ${hm(S0[0][2])}`], [_t('Llega a'), `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.round(drift(o.late, S0.at(-1)[1], o.m0)) : 0))}`], ...(t.bus ? [[_t('Línea'), `${t.badge}, Bizkaibus`]] : [[_t('Tren'), t.n], [_t('Modelo'), t.l === 'B' ? _t('Serie 3600, eléctrico') : _t('Serie 2400, diésel')]])];
     const k = JSON.stringify(F); if ($('tf').dataset.k !== k) { $('tf').dataset.k = k; $('tf').replaceChildren(...F.map(([a, b]) => { const e = el('div'); e.append(el('span', '', a), el('b', '', b)); return e; })); }
   }
   const off1 = q => !o?.gps ? 0 : o.late >= 0 ? o.rep >= 1 ? Math.round(o.late) : 0 : Math.round(drift(o.late, q[1], o.m0));
@@ -612,13 +623,19 @@ function busLate(t, x, now) {
   const T = tracks[t.l] ||= roadTrack(busPat[t.p].sh), n = x.next ? t.s.findIndex(q => q[0] === bkey(x.next)) : -1, X = (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = (43.31 - x.lat) * 111132, [d, e] = n > 0 ? project1(T, X, Z, t.D[n - 1] - 250, t.D[n] + 250) : project1(T, X, Z); if (e > 150) return null;
   if (d < t.D[0] + 60) return Math.max(0, now - t.s[0][2]); let a = t.s[0][2], b = t.s.at(-1)[1]; for (let i = 0; i < 26; i++) { const m = (a + b) / 2; where(t, m).d < d ? a = m : b = m; } return now - a;
 }
+// average speed between two readings of the GPS, along the line; nothing when the readings are too old or too close
+function gauge(o, x, at, d) {
+  const T = tracks[o.t.l]; if (!T || !at) return; if (d == null) d = project1(T, (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), (43.31 - x.lat) * 111132)[0];
+  const F = o.fix ||= []; if (F.length && F.at(-1).at >= at) return; const p = F.at(-1); if (p && p.lat === x.lat && p.lon === x.lon && at - p.at < 9e4) return; F.push({ at, d, lat: x.lat, lon: x.lon }); if (F.length > 2) F.shift(); if (F.length < 2) return;
+  const dt = (F[1].at - F[0].at) / 1000, v = Math.abs(F[1].d - F[0].d) / dt * 3.6; o.kmh = dt >= 15 && dt < 200 && v < 125 ? { v, at } : null;
+}
 async function poll() {
   try {
     const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = (g.notices || []).map(x => ({ ...x, station: x.station && inLang(x.station), text: lang === 'eu' && x.eu || x.text })); rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0);
-    const buses = (g.buses || []).filter(x => busById.has(x.n)); busAt = buses.length ? Date.now() : 0; busNow = new Set(buses.map(x => x.n)); const cb = clock(Date.now() - 8000);
-    for (const x of buses) { const t = busById.get(x.n); let e = busLate(t, x, cb.min); if (e != null && e < -700) e += 1440; x.lt = e; rt.set(x.n, e >= 2 ? e : 0); }
+    const buses = (g.buses || []).filter(x => busById.has(x.n)); busAt = buses.length ? Date.now() : 0; busNow = new Set(buses.map(x => x.n)); 
+    for (const x of buses) { const t = busById.get(x.n); let e = busLate(t, x, clock(x.at ? x.at * 1000 : Date.now() - 1e5).min); if (e != null && e < -700) e += 1440; x.lt = e; rt.set(x.n, e >= 2 ? e : 0); }
     drawNotes(); syncTrains(c); for (const o of live.values()) if (o.t.bus) o.mute = !!busAt && !busNow.has(o.t.n) && o.m0 - o.t.s[0][2] > 4;
-    for (const x of buses) for (const o of live.values()) if (o.t.n === x.n && x.lt != null) { o.rep = x.lt >= 2 ? Math.round(x.lt) : 0; o.goal = o.gps && Math.abs(x.lt - o.goal) < 3 ? o.goal + (x.lt - o.goal) * .6 : x.lt; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = x.lt; } }
+    for (const x of buses) for (const o of live.values()) if (o.t.n === x.n && x.lt != null) { o.rep = x.lt >= 2 ? Math.round(x.lt) : 0; gauge(o, x, (x.at || 0) * 1000); o.goal = o.gps && Math.abs(x.lt - o.goal) < 3 ? o.goal + (x.lt - o.goal) * .6 : x.lt; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = x.lt; } }
     for (const x of g.trains) for (const o of live.values()) if (o.t.n === x.n) {
       const off = o.m0 - c0().min, m = c.min + off, rep = +x.late || 0; let late = rep;
       // Renfe's own arrival estimate for the next stop gives the delay to the second instead of to the minute
@@ -627,7 +644,7 @@ async function poll() {
       // still at its first station minutes after leaving time, and reported on time: Renfe has no signal from it
       const s0 = o.t.s[0], D0 = stopD[o.t.l]?.[s0[0]]; o.mute = late < 1 && D0 != null && e < 400 && Math.abs(d - D0) < 250 && m - s0[2] > 5; if (o.mute) { o.gps = false; continue; }
       // the delay that puts the timetable train where the GPS sees it, never far from the one Renfe reports; a repeated position is stale, so it is ignored
-      const key = x.lat + ',' + x.lon, moved = o.key && o.key !== key; o.key = key; o.rep = rep;
+      gauge(o, x, at, d); const key = x.lat + ',' + x.lon, moved = o.key && o.key !== key; o.key = key; o.rep = rep;
       if (e < 400 && moved) { let bs = 1e9; for (let q = late - 2; q <= late + 2; q += .1) { const w = where(o.t, m - q); if (w.d == null) continue; const s = Math.abs(w.d - d) + Math.abs(q - late) * 60; if (s < bs) { bs = s; best = q; } } }
       o.goal = o.gps && Math.abs(best - o.goal) < 3 ? o.goal + (best - o.goal) * .55 : best; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = best; }
     }

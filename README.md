@@ -10,6 +10,12 @@
 
 </div>
 
+## Por qué existe
+
+El transporte en Enkarterri no va bien. Hay muchas cancelaciones y retrasos, y los horarios dan problemas. Cada dos por tres estás en el andén sin saber si el tren viene, si llega tarde o si ya no viene.
+
+Hacía falta una aplicación clara para ver de un vistazo el transporte de nuestros pueblos: qué viene, cuándo y si de verdad está en marcha. Por eso nació esta.
+
 ## Qué hace
 
 - **Tu pueblo.** Lo eliges una vez y ves lo próximo que pasa, sea tren o bus, ordenado por hora de llegada.
@@ -18,7 +24,7 @@
 - **A tiempo.** Di cuánto tardas en llegar a la parada y te dice cuándo salir de casa.
 - **Avisos.** Guarda el que coges siempre y te avisa antes de que pase, si se retrasa o si no circula.
 - **Compártelo.** Manda un enlace con su tarjeta y verán por dónde vas en el mapa.
-- **El mapa.** Síguelos de cerca, desde el aire o desde la cabina.
+- **El mapa.** En 3D o en 2D. Síguelos de cerca, desde el aire o desde la cabina.
 - **Como una app.** Se instala en el móvil, se abre a pantalla completa y el horario funciona sin cobertura.
 - **En castellano y en euskera.** Según el idioma del móvil, y se puede cambiar.
 
@@ -38,7 +44,7 @@
 
 ## Sobre el proyecto
 
-Es un proyecto personal, hecho por afición. No es oficial ni tiene relación con Renfe, Adif, la antigua FEVE o Bizkaibus. Los retrasos de los buses se calculan a partir de su posición, así que son aproximados.
+Es un proyecto personal, hecho por afición. No es oficial ni tiene relación con Renfe, Adif, la antigua FEVE o Bizkaibus. La posición de trenes y buses es la real. Los retrasos de los buses se calculan a partir de ella, así que son aproximados, y cuando un vehículo no envía señal se muestra según su horario.
 
 ## Créditos
 

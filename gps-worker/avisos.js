@@ -40,7 +40,7 @@ const X = lon => (lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = l
 // minutes late right now, null when it is not sending anything; passed: it has already gone by
 export function delay(w, p, data, now) {
   if (w.k === 'tren') { const t = data.trains.find(t => String(t.n) === p.id); return { gone: data.cancelled.includes(p.id), late: t ? t.late : null, passed: false }; }
-  const b = (data.buses || []).find(b => b.n === p.id); if (!b) return { gone: false, late: null, passed: false }; const k = p.s.findIndex(q => q[0] === 'b' + b.next); if (k < 0) return { gone: false, late: null, passed: b.next != null && now > p.s[0][1] + 5 };
+  const b = (data.buses || []).find(b => b.n === p.id); if (!b) return { gone: false, late: null, passed: false }; const k = p.s.findIndex(q => q[0] === 'b' + b.next); if (b.at) now -= Math.max(0, Math.min(5, (Date.now() / 1000 - b.at) / 60));   // the position is a minute or two old if (k < 0) return { gone: false, late: null, passed: b.next != null && now > p.s[0][1] + 5 };
   if (k === 0) return { gone: false, late: Math.max(0, now - p.s[0][1]), passed: false }; const a = p.s[k - 1], c = p.s[k], x = X(b.lon), z = Z(b.lat), u = Math.hypot(x - a[2], z - a[3]), v = Math.hypot(x - c[2], z - c[3]), f = u + v ? u / (u + v) : 0; return { gone: false, late: now - (a[1] + (c[1] - a[1]) * f), passed: false };
 }
 const T = {
