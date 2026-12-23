@@ -25,7 +25,7 @@ export function madridToIso(local) {
 export function build(fleet, trips, alerts, now = Date.now() / 1000) {
   const trains = fleet.trenes
     .filter(t => String(t.nucleo) === '60' && LINES.includes(t.codLinea))
-    .map(t => ({ n: t.codTren, late: Number(t.retrasoMin) || 0, lat: t.latitud, lon: t.longitud }));
+    .map(t => ({ n: t.codTren, late: Number(t.retrasoMin) || 0, lat: t.latitud, lon: t.longitud, next: t.codEstSig, eta: t.horaLlegadaSigEst ? madridToIso(t.horaLlegadaSigEst) : null, via: t.via || null, nextVia: t.nextVia || null }));
   const cancelled = (trips?.entity || [])
     .filter(e => e.tripUpdate?.trip?.scheduleRelationship === 'CANCELED')
     .map(e => TRIP.exec(e.tripUpdate.trip.tripId)?.[1]).filter(Boolean);

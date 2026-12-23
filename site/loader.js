@@ -1,49 +1,51 @@
-// Loading scene: a round table-top layout, with the train going round it while the real map is being built.
+// Loading scene: the Balmaseda train comes into Sodupe while the Santander one leaves on the next track.
 import * as THREE from 'three';
 import { makeTrain, setTrainNight, setDoors } from './trenes.js';
 import { mergeColored } from './mundo.js';
 
-const R = 40, DISC = 58, TAU = Math.PI * 2, LEN = R * TAU;       // loop radius, table radius, loop length in metres
-const RIVER = [1.02, .17];                                        // its centre angle and half width
-const at = (a, r, y, o) => o.set(Math.cos(a) * r, y, Math.sin(a) * r);
+const GAP = 2.1, LEN = 640;                       // half the distance between tracks, length of the set
+const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
 
 export function startLoader(renderer) {
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 1, 900); scene.background = new THREE.Color(0xeef1f5);
-  const sun = new THREE.DirectionalLight(0xfffaf2, 2.2); sun.position.set(-70, 95, 48); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 10, far: 260 }); sun.shadow.normalBias = .12; sun.shadow.radius = 4; scene.add(sun, new THREE.HemisphereLight(0xf6f9ff, 0xc3c8d2, 2.1));
-  const std = o => new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide, ...o }), world = new THREE.Group(); scene.add(world);
-  const M = { land: std({ color: 0xe9edf1 }), side: std({ color: 0xd3d9e0 }), base: std({ color: 0xffffff }), bed: std({ color: 0xbfc6d0 }), tie: std({ color: 0xf2f4f7 }), rail: std({ color: 0x8b939c, metalness: .6, roughness: .3 }), white: std({ color: 0xf8f9fa }), water: std({ color: 0xa9cfea, roughness: .25 }), vc: std({ vertexColors: true, flatShading: true }) };
-  const add = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; world.add(o); return o; };
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 1, 700), sky = 0xeef1f5; scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 90, 300);
+  const sun = new THREE.DirectionalLight(0xfffaf2, 2.15); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 10, far: 240 }); sun.shadow.normalBias = .1; scene.add(sun, sun.target, new THREE.HemisphereLight(0xf6f9ff, 0xc3c8d2, 2.2));
+  const std = o => new THREE.MeshStandardMaterial({ roughness: .92, side: THREE.DoubleSide, ...o }), M = { land: std({ color: 0xd6dce4 }), water: std({ color: 0xa9cfea, roughness: .3 }), road: std({ color: 0xf7f8fa }), kerb: std({ color: 0xb9c2ce }), bed: std({ color: 0xb9c0ca }), tie: std({ color: 0xe9edf1 }), rail: std({ color: 0x7f8790, metalness: .6, roughness: .3 }), plat: std({ color: 0xf6f7f8 }), edge: std({ color: 0xd9b45a }), pole: std({ color: 0xaeb6bf }), roof: std({ color: 0xcdd3da }), glass: std({ color: 0xc9dbe6, transparent: true, opacity: .45 }), vc: std({ vertexColors: true }) };
+  const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), add = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; scene.add(o); return o; };
+  const X = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), inst = (g, m, L) => { const o = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, y, z, r = 0, s = 1], i) => o.setMatrixAt(i, X.compose(new THREE.Vector3(x, y, z), Q.setFromAxisAngle(UP, r), new THREE.Vector3(s, s, s)))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); };
 
-  // table: a disc with a river channel cut out of it
-  const [ra, rw] = RIVER, top = new THREE.Shape(); { const n = 90; for (let i = 0; i <= n; i++) { const a = ra + rw + (TAU - rw * 2) * i / n; i ? top.lineTo(Math.cos(a) * DISC, Math.sin(a) * DISC) : top.moveTo(Math.cos(a) * DISC, Math.sin(a) * DISC); } for (const [r, k] of [[44, .8], [30, 1.05], [18, 1.5]]) top.lineTo(Math.cos(ra - rw * k) * r, Math.sin(ra - rw * k) * r); top.lineTo(Math.cos(ra - .1) * 9, Math.sin(ra - .1) * 9); top.lineTo(Math.cos(ra + .5) * 10, Math.sin(ra + .5) * 10); for (const [r, k] of [[18, 1.5], [30, 1.15], [44, 1.2]]) top.lineTo(Math.cos(ra + rw * k) * r, Math.sin(ra + rw * k) * r); }
-  add(new THREE.ExtrudeGeometry(top, { depth: 4.4, bevelEnabled: false, curveSegments: 90 }).rotateX(Math.PI / 2), [M.land, M.side]);
-  add(new THREE.CylinderGeometry(DISC - .3, DISC - .3, .4, 96).translate(0, -3.2, 0), M.water, false); add(new THREE.CylinderGeometry(DISC + 1.6, DISC + 1.6, 1.6, 120).translate(0, -5.2, 0), M.base);
+  // valley floor and soft hills on both sides
+  { const p = [], ix = [], NX = 60, NZ = 90; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const u = i / NX * 2 - 1, x = Math.sign(u) * Math.abs(u) ** 1.6 * 230, z = (j / NZ - .5) * LEN, k = ease((Math.abs(x) - 34) / 120); p.push(x, -.75 + k * (30 + 13 * Math.sin(z * .018 + (x > 0 ? 1.4 : 4)) + 6 * Math.sin(z * .041 + x * .03)), z); } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; ix.push(a, a + NX + 1, a + 1, a + 1, a + NX + 1, a + NX + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); add(g, M.land, false); }
+  // double track with its overhead line
+  { const sh = new THREE.Shape([[-4.9, -.8], [-3.9, 0], [3.9, 0], [4.9, -.8]].map(v => new THREE.Vector2(...v))); add(new THREE.ExtrudeGeometry(sh, { depth: LEN, bevelEnabled: false }).translate(0, 0, -LEN / 2), M.bed); }
+  for (const t of [-GAP, GAP]) { for (const g of [-.52, .52]) add(box(.075, .2, LEN, t + g, .14, 0), M.rail); add(box(.03, .03, LEN, t, 6.2, 0), M.pole, false); add(box(.03, .03, LEN, t, 5.35, 0), M.pole, false); }
+  { const L = []; for (let z = -LEN / 2; z < LEN / 2; z += .62) L.push([-GAP, .02, z], [GAP, .02, z]); inst(box(1.95, .12, .26), M.tie, L); const P = []; for (let z = -300; z <= 300; z += 40) P.push([0, 0, z]); inst(mergeColored([[box(.22, 7.6, .22, -5.1, 3.4, 0), [.72, .76, .8]], [box(.22, 7.6, .22, 5.1, 3.4, 0), [.72, .76, .8]], [box(10.2, .16, .16, 0, 7.1, 0), [.72, .76, .8]], [box(.1, .9, .1, -GAP, 6.65, 0), [.6, .42, .36]], [box(.1, .9, .1, GAP, 6.65, 0), [.6, .42, .36]]]), M.vc, P.filter(p => Math.abs(p[2]) > 50 || p[2] % 80 === 0)); }
 
-  // track, a swept ring per part
-  const ring = (pts, m, a0 = 0, a1 = TAU) => { const n = Math.ceil((a1 - a0) / TAU * 180), p = [], ix = [], k = pts.length; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; for (const [o, y] of pts) p.push(Math.cos(a) * (R + o), y, Math.sin(a) * (R + o)); if (i) for (let j = 0; j < k - 1; j++) { const b = (i - 1) * k + j; ix.push(b, b + k, b + 1, b + 1, b + k, b + k + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return add(g, m); };
-  ring([[-2.7, 0], [-1.6, .55], [1.6, .55], [2.7, 0]], M.bed, ra + rw * 1.15, ra - rw * 1.15 + TAU); ring([[-2.6, 1.3], [-2.3, 1.3], [-2.3, .5], [2.3, .5], [2.3, 1.3], [2.6, 1.3], [2.6, -.9], [-2.6, -.9], [-2.6, 1.3]], M.white, ra - rw * 1.5, ra + rw * 1.5);
-  for (const g of [-.52, .52]) ring([[g - .06, .62], [g - .035, .8], [g + .035, .8], [g + .06, .62]], M.rail);
-  const X = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-  const inst = (g, m, L) => { const o = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, y, z, r, s = 1], i) => o.setMatrixAt(i, X.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, r), S.setScalar(s)))); o.castShadow = o.receiveShadow = true; world.add(o); };
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), polar = (a, r, y, t = 0, s) => [Math.cos(a) * r, y, Math.sin(a) * r, -a + t, s];
-  inst(box(1.95, .14, .26, 0, .58, 0), M.tie, Array.from({ length: 390 }, (_, i) => polar(i / 390 * TAU, R, 0)));
-  for (const a of [ra - .045, ra + .045]) add(new THREE.BoxGeometry(3.4, 3, .9).rotateY(-a).translate(Math.cos(a) * R, -2.2, Math.sin(a) * R), M.white);
-  inst(mergeColored([[box(.2, 7.4, .2, 3.1, 3.7, 0), [.8, .83, .86]], [box(3, .09, .09, 1.7, 7, 0), [.8, .83, .86]]]), M.vc, Array.from({ length: 12 }, (_, i) => i / 12 * TAU + .2).map(a => polar(a, R, 0)));
+  // station: two platforms, shelters, name boards and the building
+  const sign = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 104; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 104); g.fillStyle = '#7c1f63'; g.fillRect(0, 0, 512, 14); g.fillStyle = '#14161a'; g.font = '700 66px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Sodupe', 256, 62); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t }); })();
+  for (const s of [-1, 1]) {
+    const x = s * (GAP + 1.55 + 2.4); add(box(4.8, 1.75, 92, x, .08, 0), M.plat); add(box(.34, .03, 92, s * (GAP + 2.1), .97, 0), M.edge, false);
+    add(box(3.4, .18, 22, x + s * .4, 4.2, s * 4), M.roof); for (const z of [-8, 0, 8]) add(box(.16, 3.2, .16, x + s * 1.3, 2.55, s * 4 + z), M.pole); add(box(.06, 2.1, 19, x + s * 1.5, 2.3, s * 4), M.glass, false); add(box(.6, .1, 9, x + s * .9, 1.45, s * 4), M.pole);
+    for (const z of [-30, 26]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(3.8, .77), sign); o.position.set(x + s * 1.9, 3.05, z); o.rotation.y = -s * Math.PI / 2; scene.add(o); for (const k of [-1.6, 1.6]) add(box(.12, 2.4, .12, x + s * 1.98, 2, z + k), M.pole); }
+    inst(mergeColored([[box(.12, 4.6, .12, 0, 2.3, 0), [.7, .74, .78]], [box(1.1, .1, .3, -s * .4, 4.6, 0), [.95, .96, .97]]]), M.vc, [-40, -18, 16, 40].map(z => [x + s * 1.9, .95, z]));
+  }
+  const W = [.98, .975, .965], T = [.93, .925, .91], D = [.8, .83, .87], win = []; for (const z of [-7.4, -3.7, 0, 3.7, 7.4]) for (const y of [2.4, 5.9]) win.push([box(.1, y < 3 ? 2.3 : 1.8, 1.4, 4.03, y, z), D]);
+  const gable = new THREE.CylinderGeometry(.01, .7071, 1, 4).rotateY(Math.PI / 4).scale(9.4, 3, 21).translate(0, 9.6, 0); const st = add(mergeColored([[box(8, 8.2, 19, 0, 4.1, 0), W], [gable, T], [box(5, 4.6, 8, 0, 2.3, 13), W], [box(5.8, .3, 8.8, 0, 4.7, 13), T], [box(8.3, .25, 19.3, 0, 4.2, 0), T], ...win]), M.vc); st.position.set(-15.5, -.75, 6);
+  const house = mergeColored([[box(9, 7, 11, 0, 3.5, 0), W], [new THREE.CylinderGeometry(.01, .7071, 1, 4).rotateY(Math.PI / 4).scale(10, 3, 12).translate(0, 8.5, 0), T]]), flat = mergeColored([[box(13, 13, 17, 0, 6.5, 0), [.95, .95, .95]], [box(13.4, .4, 17.4, 0, 13, 0), [.88, .89, .9]]]);
+  inst(house, M.vc, [[-26, -.75, -30, .2], [-28, -.75, 60, -.1], [-27, -.75, -58, .1], [-24, -.75, -86, 0]]); inst(flat, M.vc, [[-32, -.75, -4, .1], [62, -.75, 10, 0], [66, -.75, -40, .2], [-34, -.75, 34, -.1], [60, -.75, 60, .1], [-33, -.75, -118, 0]]);
+  // river and road beside the line, as on the map
+  add(box(26, .1, LEN, 34, -.72, 0), M.kerb, false); add(box(23, .1, LEN, 34, -.68, 0), M.water, false); add(box(8.4, .1, LEN, 17, -.72, 0), M.kerb, false); add(box(7.2, .1, LEN, 17, -.68, 0), M.road, false); { const L = []; for (let z = -300; z < 300; z += 9) L.push([17, -.62, z]); inst(box(.22, .03, 4), M.kerb, L); }
 
-  // village and woods inside and outside the loop
-  const roof = (w, d, h) => new THREE.CylinderGeometry(.01, .7071, 1, 4).rotateY(Math.PI / 4).scale(w, h, d), house = (w, h, d) => mergeColored([[box(w, h, d, 0, h / 2, 0), [1, .99, .97]], [roof(w * 1.12, d * 1.1, h * .5).translate(0, h * 1.25, 0), [.87, .84, .82]]]);
-  inst(house(6, 5, 8), M.vc, [polar(.2, 26, 0, .3), polar(.62, 21, 0, 1.2), polar(5.75, 25, 0, .8), polar(5.2, 17, 0, 2), polar(.1, 12, 0, .6)]); inst(house(7, 9, 7), M.vc, [polar(5.95, 14, 0, .4), polar(5.45, 28, 0, .2)]); inst(house(5, 4.4, 6), M.vc, [polar(1.75, 50, 0, .5), polar(2.05, 51, 0, 1.4), polar(6.1, 51, 0, .3)]);
-  { const L = []; let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; while (L.length < 58) { const a = rnd() * TAU, r = rnd() < .5 ? 10 + rnd() * 23 : 47 + rnd() * 8; if (Math.abs(a - ra) < .42 || a > 5 && r < 34 || a < .9 && r < 34) continue; L.push(polar(a, r, 0, rnd() * 6, .55 + rnd() * .6)); }
-    inst(mergeColored([[new THREE.ConeGeometry(2.4, 5, 7).translate(0, 4.2, 0), [.8, .86, .83]], [new THREE.ConeGeometry(1.8, 4.2, 7).translate(0, 7, 0), [.87, .92, .89]], [new THREE.CylinderGeometry(.28, .36, 2.2, 6).translate(0, 1.1, 0), [.8, .75, .7]]]), M.vc, L); }
-
-  const train = makeTrain(3600, 'Karrantza'), u = train.userData; world.add(train); for (const x of u.xray) x.visible = false; setDoors(train, 0, 0); setTrainNight(.35);
-  const A = new THREE.Vector3(), B = new THREE.Vector3(), t0 = performance.now(); let d = 12, prev = t0, v = 9, run = true, out = 0, zoom = 0;
+  const own = makeTrain(3600, 'Balmaseda'), other = makeTrain(2400, 'Santander'), put = (g, x, z, dir) => { const u = g.userData, o = u.len / 2 + .45; u.a.position.set(0, .24, o); u.b.position.set(0, .24, -o); u.b.rotation.y = Math.PI; u.joint.position.y = 2.29; g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; for (const [w, k] of u.wheels) for (const q of w) q.rotation.x = k * z * dir / .4; };
+  for (const g of [own, other]) { scene.add(g); for (const x of g.userData.xray) x.visible = false; } setTrainNight(.3);
+  // brakes into the platform and waits there with the doors open for as long as the map takes
+  const t0 = performance.now(), STOP = 7.2, FROM = -128, v0 = -FROM / STOP * 1.55; let run = true, out = 0, prev = t0, zoom = 0;
   function frame() {
-    if (!run) return; const t = performance.now(), dt = Math.min(.05, (t - prev) / 1000), s = (t - t0) / 1000; prev = t; v += ((out ? 30 : 14) - v) * dt * 1.2; d = (d + v * dt) % LEN; zoom += (out - zoom) * dt * 2.2;
-    for (const [c, off, f] of [[u.a, u.len / 2 + .45, 1], [u.b, -u.len / 2 - .45, -1]]) { at((d + off + 5.6) / R, R, .8, A); at((d + off - 5.6) / R, R, .8, B); c.position.addVectors(A, B).multiplyScalar(.5); A.sub(B); c.rotation.y = Math.atan2(A.x * f, A.z * f); }
-    at(d / R, R, 2.85, u.joint.position); u.joint.rotation.y = -d / R; for (const [w, k] of u.wheels) for (const q of w) q.rotation.x = k * d / .4;
-    const w = innerWidth, h = innerHeight, tall = w < h, an = .75 + s * .11, e = .52 + zoom * .5, D = (tall ? 292 * Math.max(1, h / w) : 320) * (1 - .3 * zoom) * (1 + .25 * Math.exp(-s * 1.6)); cam.aspect = w / h;
-    cam.position.set(Math.cos(an) * Math.cos(e) * D, Math.sin(e) * D, Math.sin(an) * Math.cos(e) * D); cam.setViewOffset(w, h, 0, h * .05, w, h); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); requestAnimationFrame(frame);
+    if (!run) return; const t = performance.now(), s = (t - t0) / 1000, dt = Math.min(.05, (t - prev) / 1000); prev = t; zoom += (out - zoom) * dt * 2;
+    const k = Math.min(1, s / STOP), z = FROM * (1 - k) ** 1.55; put(own, -GAP, z, 1); setDoors(own, ease((s - STOP - .5) / 1.3), -1);
+    const zo = 34 - ease(s / 3) * s * 5 - Math.max(0, s - 1.2) ** 1.7 * 3.2; other.visible = zo > -300; put(other, GAP, zo, -1);
+    const w = innerWidth, h = innerHeight, tall = w < h, a = .62 - ease(s / 9) * .5 + Math.sin(s * .16) * .05, e = .23 + ease(s / 8) * .07 + zoom * .4, D = (tall ? 104 : 66) * (1 + zoom * .35), y = 2.2, cz = z + 6 * (1 - k);
+    cam.aspect = w / h; cam.position.set(Math.sin(a + .35) * Math.cos(e) * D * .62 + 3, y + Math.sin(e) * D, cz + Math.cos(a) * Math.cos(e) * D); cam.setViewOffset(w, h, 0, h * .07, w, h); cam.lookAt(-1, y, cz); cam.updateProjectionMatrix();
+    sun.position.set(48, 78, z + 44); sun.target.position.set(0, 0, z); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); requestAnimationFrame(frame);
   }
   frame();
   return { leave() { out = 1; }, stop() { run = false; scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); sun.shadow.map?.dispose(); } };

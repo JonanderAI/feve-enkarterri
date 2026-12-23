@@ -45,9 +45,9 @@ export class World {
   // the ground opens; a building standing on the opening fades out whole and comes back, never sliced
   lens(m, extra) {
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, this.U);
-      s.vertexShader = (extra ? '' : HOLE.split('float grain')[0] + 'attribute vec2 bc;varying float vF;\n') + 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;' + (extra ? '' : 'vF=cut.w>.5?1.-smoothstep(1.,1.05,hole((modelMatrix*vec4(bc.x,0.,bc.y,1.)).xz)):0.;'));
-      s.fragmentShader = (extra ? HOLE : 'varying float vF;\n' + HOLE) + 'uniform float uT;varying vec3 vWp;\n' + s.fragmentShader.replace('#include <map_fragment>', (extra ? 'if(cut.w>.5&&hole(vWp.xz)<1.)discard;' : 'if(vF>grain()*.98+.01)discard;') + '\n#include <map_fragment>');
+      Object.assign(s.uniforms, this.U); if (!extra) { s.uniforms.born = { value: 1 }; m.userData.born = s.uniforms.born; }
+      s.vertexShader = (extra ? '' : HOLE.split('float grain')[0] + 'attribute vec2 bc;varying float vF;\n') + 'varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;' + (extra ? '' : 'vF=cut.w>.5?1.-smoothstep(1.,1.22,hole((modelMatrix*vec4(bc.x,0.,bc.y,1.)).xz)):0.;'));
+      s.fragmentShader = (extra ? HOLE : 'varying float vF;uniform float born;\n' + HOLE) + 'uniform float uT;varying vec3 vWp;\n' + s.fragmentShader.replace('#include <map_fragment>', (extra ? 'if(cut.w>.5&&hole(vWp.xz)<1.)discard;' : 'if(max(vF,1.-born)>grain()*.98+.01)discard;') + '\n#include <map_fragment>');
       extra?.(s);
     };
     m.customProgramCacheKey = () => (extra ? 'ground' : 'solid'); return m;
@@ -57,10 +57,12 @@ export class World {
     for (let r = 0; r < K; r++) for (let i = 0; i <= n; i++) { const t = r / (K - 1), a = i / n * Math.PI * 2, l = .9 + .13 * Math.cos(a - 2.2) + (r & 1 ? .035 : -.02), v = (.9 - .4 * t ** .8) * l; c.push(v * .95, v * .985, v * 1.06); }
     for (let r = 0; r < K - 1; r++) for (let i = 0; i < n; i++) { const a = r * (n + 1) + i, b = a + n + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } const o = K * (n + 1); c.push(.44, .47, .53); for (let i = 0; i < n; i++) ix.push(o, (K - 1) * (n + 1) + i, (K - 1) * (n + 1) + i + 1);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((o + 1) * 3), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c.map(v => v ** 1.7), 3)); g.setIndex(ix); this.floor = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); this.floor.frustumCulled = false; this.floor.visible = false; this.scene.add(this.floor);
+    const sh = new THREE.Shape(); sh.moveTo(-5.4, -1.6); sh.lineTo(5.4, -1.6); sh.lineTo(5, 5.6); sh.quadraticCurveTo(0, 9.4, -5, 5.6); const o2 = new THREE.Path(); o2.moveTo(-2.45, -1.5); o2.lineTo(-2.45, 3.4); o2.absarc(0, 3.4, 2.45, Math.PI, 0, true); o2.lineTo(2.45, -1.5); sh.holes.push(o2);
+    const eg = new THREE.ExtrudeGeometry(sh, { depth: 5.5, bevelEnabled: false, curveSegments: 14 }), em = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: .9 }), dk = new THREE.MeshBasicMaterial({ color: 0x15181d, side: THREE.DoubleSide }); this.mouths = [0, 1].map(() => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.PlaneGeometry(5, 7.6).translate(0, 2.2, 5), dk); g.add(new THREE.Mesh(eg, em), b); g.visible = false; this.scene.add(g); return g; });
   }
   // x, z, y of the track, radius at the bottom, direction. Returns nothing; r = 0 closes it
   dig(x, z, y, r, yaw) {
-    const on = r > 1, f = this.floor; f.visible = on; if (!on) { this.U.cut.value.w = 0; return; }
+    const on = r > 1, f = this.floor; f.visible = on; for (const m of this.mouths) m.visible = on; if (!on) { this.U.cut.value.w = 0; return; }
     const top = r + Math.max(0, Math.min(110, this.h(x, z) - y)) * .5, dx = Math.sin(yaw), dz = Math.cos(yaw), p = f.geometry.attributes.position, n = this.pn, K = this.pk, q = (a, R) => { const k = R * rim(a), u = Math.cos(a) * k * 1.3, v = Math.sin(a) * k; return [x + dx * u - dz * v, z + dz * u + dx * v]; };
     this.U.cut.value.set(x, z, top, 1); this.U.cutD.value.set(dx, dz); this.hole = { x, z, top, y };
     for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, [X, Z] = q(a, top + .25), h = Math.max(this.h(X, Z) + .12, y); for (let k = 0; k < K; k++) { const t = k / (K - 1), R = top + (r - top) * t ** .8 + (k && k < K - 1 ? (k & 1 ? .5 : -.35) : 0), [u, v] = k ? q(a, R) : [X, Z]; p.setXYZ(k * (n + 1) + i, u, h + (y - 1.7 - h) * t, v); } } p.setXYZ(K * (n + 1), x, y - 1.7, z); p.needsUpdate = true;
@@ -254,8 +256,6 @@ if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2
     G.position.set(t.x * W, 0, t.y * W); return G;
   }
   free(o) { if (!o) return; this.group.remove(o); o.traverse(m => { if (m.isInstancedMesh) m.dispose(); else if (m.geometry) m.geometry.dispose(); if (m.material?.map && !Object.values(this.mats).includes(m.material)) { m.material.map.dispose(); m.material.dispose(); } }); }
-  // freshly built towns rise out of the ground
-  animate(now) { for (const t of this.tiles) if (t.b && t.b.position.y < 0) { const u = Math.min(1, (now - t.bt) / 1100); t.b.position.y = u === 1 ? 0 : -34 * (1 - u) ** 3; } }
   // builds at most `budget` ms of work; returns pending count
   update(tx, tz, dist, budget = 9) {
     const t0 = performance.now(), hi = dist < 5200, jobs = [];
@@ -269,7 +269,7 @@ if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2
     jobs.sort((a, b) => a[0] - b[0]); let n = 0;
     for (const [, k, t, w] of jobs) {
       if (k === 'g') { const m = this.ground(t, w); this.free(t.g); this.group.add(t.g = m); t.lvl = w; }
-      if (k === 'b') { t.b = this.buildings(t); if (t.b) { this.group.add(t.b); t.bt = performance.now(); t.b.position.y = this.instant ? 0 : -34; } }
+      if (k === 'b') { t.b = this.buildings(t); if (t.b) { this.group.add(t.b); const t0 = performance.now(); for (const x of t.b.children) x.onBeforeRender = (r, sc, c, g, m) => { const v = this.instant ? 1 : Math.min(1, (performance.now() - t0) / 900), u = m.userData.born; if (u && u.value !== v) { u.value = v; m.uniformsNeedUpdate = true; } }; } }
       n++; if (performance.now() - t0 > budget) break;
     }
     return jobs.length - n;
