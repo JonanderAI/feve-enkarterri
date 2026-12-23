@@ -238,7 +238,7 @@ function select(id, v) { const o = live.get(id); v ||= tab === 'here' && o?.on &
 function deselect() { sel = still = null; if (mode !== 'free') setMode('free'); view(false); draw(); }
 const badge = t => { const b = el('span', 'bd'); b.append(t.badge); return b; };
 const eta = m => m < .7 ? 'Ya' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
-const lateTxt = o => !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : 'puntual';
+const lateTxt = o => o?.mute && !o.gps ? 'sin señal' : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : 'puntual';
 function row(t, title, sub, right, rsub, cb, past) {
   const b = el('button', 'row' + (past ? ' past' : '')); b.style.setProperty('--k', t.color); const a = el('span'), r = el('span', 'r'); a.append(el('strong', '', title), el('em', '', sub)); r.append(right, el('em', '', rsub)); b.append(badge(t), a, r); b.onclick = cb; return b;
 }
@@ -272,7 +272,7 @@ function board(c) {
     const lo = e.q('.lost'); lo.hidden = !lost.length; if (lost.length) lo.textContent = `Cancelado el de las ${lost.map(q => hm(q.at)).join(' y ')}`;
     const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = 'Ya'; else if (x.in < 60) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(x.in / 60)), el('small', '', 'h '), String(Math.round(x.in % 60)).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
-    e.q('.w').textContent = !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Está en tu estación' : 'Llegando a tu estación') : `A ${left === 1 ? '1 parada' : left + ' paradas'}, ${o.w.stop ? 'en' : 'pasado'} ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '')}`;
+    e.q('.w').textContent = !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Está en tu estación' : 'Llegando a tu estación') : o.mute ? 'Sin señal, según horario' : `A ${left === 1 ? '1 parada' : left + ' paradas'}, ${o.w.stop ? 'en' : 'pasado'} ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '')}`;
     let u = 0; if (live1 && x.i > e.from) { const s = x.t.s, i = o.w.i, f = o.w.stop || i >= x.i ? 0 : clamp((o.m - s[i][2]) / Math.max(.3, s[i + 1][1] - s[i][2]), 0, 1); u = clamp((i + f - e.from) / (x.i - e.from), 0, 1); }
     e.t.style.left = u * 100 + '%'; e.t.style.opacity = live1 ? 1 : .35; e.q('.way u').style.transform = `scaleX(${u})`; e.q('.way').style.display = x.i === 0 ? 'none' : '';
     const th = e.q('.then'), A = D.slice(1).filter(y => y.tomorrow === x.tomorrow).slice(0, 3), T1 = A.length ? null : D.slice(1).find(y => y.tomorrow), k2 = A.map(y => y.at) + '|' + T1?.at;
@@ -285,7 +285,7 @@ function draw() {
   if (tab === 'here' || !nextIds.size) board(c);
   if (tab === 'run') {
     const L = [...live.values()].sort((a, b) => a.t.l === b.t.l ? a.m - b.m : a.t.l < b.t.l ? -1 : 1), f = document.createDocumentFragment();
-    for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps ? lateTxt(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'); if (o.gps) r.querySelector('.r em').className = o.rep >= 1 ? 'late' : 'ontime'; i.style.transform = `scaleX(${clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1)})`; p.append(i); r.append(p); f.append(r); }
+    for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? lateTxt(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'); if (o.gps) r.querySelector('.r em').className = o.rep >= 1 ? 'late' : 'ontime'; i.style.transform = `scaleX(${clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1)})`; p.append(i); r.append(p); f.append(r); }
     if (!L.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? `No hay trenes circulando. El primero sale ${n[1]} a las ${hm(n[0].s[0][2])} de ${n[0].orig}.` : 'No hay trenes circulando en este momento.')); }
     $('p-run').replaceChildren(f);
   }
@@ -313,7 +313,7 @@ function drawTable(c) {
 function drawDetail() {
   const o = live.get(sel), t = o?.t || still?.[0]; if (!t) return; sheet.style.setProperty('--k', t.color);
   $('dbd').textContent = t.badge; $('dt').textContent = t.dest; $('views').hidden = !o?.on;
-  const st = el('span', '', o?.gps ? lateTxt(o) + (o.w.stop ? '' : ` · ${Math.round(o.w.v)} km/h`) : o?.on && !o.w.stop ? `unos ${Math.round(o.w.v)} km/h` : `Tren ${t.n}`); if (o?.gps) st.className = o.rep >= 1 ? 'late' : 'ontime';
+  const st = el('span', '', o?.gps ? lateTxt(o) + (o.w.stop ? '' : ` · ${Math.round(o.w.v)} km/h`) : o?.mute ? 'sin señal' : o?.on && !o.w.stop ? `unos ${Math.round(o.w.v)} km/h` : `Tren ${t.n}`); if (o?.gps) st.className = o.rep >= 1 ? 'late' : 'ontime';
   $('state').replaceChildren(el('u'), document.createTextNode(o ? status(o) : dayLabel(still[1])), st);
   const s = t.s, i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
   $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && i === i0 && 'nx', q[0] === me && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); l.append(el('span', '', name(q[0])), el('small', '', o && i >= i0 && m > .5 ? eta(m) : ''), el('span', '', hm(i === s.length - 1 ? q[1] : q[2]))); return l; }));
@@ -357,6 +357,8 @@ async function poll() {
     for (const x of g.trains) for (const o of live.values()) if (o.t.n === x.n) {
       const off = o.m0 - c0().min, m = c.min + off, late = +x.late || 0; let best = late;
       const X = (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = (43.31 - x.lat) * 111132, [d, e] = project1(tracks[o.t.l], X, Z);
+      // still at its first station minutes after leaving time, and reported on time: Renfe has no signal from it
+      const s0 = o.t.s[0], D0 = stopD[o.t.l][s0[0]]; o.mute = late < 1 && D0 != null && e < 400 && Math.abs(d - D0) < 250 && m - s0[2] > 5; if (o.mute) { o.gps = false; continue; }
       // the delay that puts the timetable train where the GPS sees it, never far from the one Renfe reports; a repeated position is stale, so it is ignored
       const key = x.lat + ',' + x.lon, moved = o.key && o.key !== key; o.key = key; o.rep = late;
       if (e < 400 && moved) { let bs = 1e9; for (let q = late - 2; q <= late + 2; q += .1) { const w = where(o.t, m - q); if (w.d == null) continue; const s = Math.abs(w.d - d) + Math.abs(q - late) * 60; if (s < bs) { bs = s; best = q; } } }
