@@ -54,19 +54,18 @@ GitHub desactiva las tareas programadas tras 60 días sin actividad en el reposi
 
 Renfe publica la posición, el retraso y las cancelaciones de cada tren, pero su servidor no deja leerlos desde otra web. `gps-worker/` es un pequeño intermediario para Cloudflare Workers que lo resuelve. Con el plan gratuito basta.
 
-[![Desplegar en Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JonanderAI/feve-enkarterri/tree/main/gps-worker)
+[![Desplegar en Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/JonanderAI/feve-enkarterri)
 
 O desde la terminal:
 
 ```bash
-cd gps-worker
 npx wrangler deploy
 ```
 
 Después, pon la dirección que te dé en `site/index.html`:
 
 ```html
-<meta name="feve-live" content="https://feve-enkarterri-gps.TU-USUARIO.workers.dev">
+<meta name="feve-live" content="https://feve-enkarterri.TU-USUARIO.workers.dev">
 ```
 
 Con eso los trenes siguen su posición real y aparecen los retrasos, los trenes cancelados y los avisos de la línea.
