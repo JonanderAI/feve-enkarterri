@@ -29,19 +29,22 @@ export function madrid(now = Date.now()) {
   const day = p.year + p.month + p.day; return { day, dow: (new Date(Date.UTC(+p.year, p.month - 1, +p.day)).getUTCDay() + 6) % 7, min: +p.hour * 60 + +p.minute + p.second / 60 };
 }
 const hm = m => { m = Math.round(m); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0'); };
+// minutes a bus takes for a stretch, as the page has it: the official hours at each stop are only an even split of the trip
+const ride = m => .45 + 1.33 * Math.min(m, 3000) / 1000 + .72 * Math.max(0, m - 3000) / 1000;
 // today's trip behind a saved one: same line and terminus, at that stop within a few minutes of the usual time
 export function resolve(w, day, T, B) {
-  let best = null; const see = (id, s, coords) => { const i = s.findIndex(q => w.stops.includes(q[0])); if (i < 0 || String(s.at(-1)[0]) !== String(w.last)) return; const d = Math.abs(s[i][1] - w.at); if (d <= 6 && (!best || d < best.d)) best = { d, id, i, m: s[i][1], s: s.slice(0, i + 1).map(q => coords ? [q[0], q[1], ...coords(q[0])] : [q[0], q[1]]) }; };
+  let best = null; const see = (id, s, coords, real) => { const i = s.findIndex(q => w.stops.includes(q[0])); if (i < 0 || String(s.at(-1)[0]) !== String(w.last)) return; const d = Math.abs(s[i][1] - w.at); if (d <= 6 && (!best || d < best.d)) best = { d, id, i, m: real ? real[i] : s[i][1], s: s.slice(0, i + 1).map((q, n) => coords ? [q[0], real[n], ...coords(q[0])] : [q[0], q[1]]) }; };
   if (w.k === 'tren') { const l = w.line === 'C4' ? 'B' : 'S', p = T.cal[day]; if (p == null) return null; for (const [n, L, s] of T.pats[p]) if (L === l) see(String(n), s.map(q => [q[0], q[2]])); }
-  else for (const k of B.cal[day] || []) for (const [n, p, f, m0] of B.trips[k] || []) { const P = B.pats[p], line = P.line ?? P[1]; if (line !== w.line) continue; const st = P.st ?? P[3]; see(n, st.map((q, i) => { const v = B.prof[f][i]; return ['b' + q, m0 + (Array.isArray(v) ? v[1] ?? v[0] : v) / 60]; }), id => B.st[id.slice(1)].slice(1, 3)); }
+  else for (const k of B.cal[day] || []) for (const [n, p, f, m0] of B.trips[k] || []) { const P = B.pats[p], line = P.line ?? P[1]; if (line !== w.line) continue; const st = P.st ?? P[3], D = P.D ?? P[4]; let a = m0; const real = D.map((d, i) => i ? (a += ride(d - D[i - 1])) + 1 : m0); see(n, st.map((q, i) => { const v = B.prof[f][i]; return ['b' + q, m0 + (Array.isArray(v) ? v[1] ?? v[0] : v) / 60]; }), id => B.st[id.slice(1)].slice(1, 3), real); }
   return best && { day, id: best.id, i: best.i, m: best.m, s: w.k === 'bus' ? best.s : null };
 }
 const X = lon => (lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = lat => (43.31 - lat) * 111132;
 // minutes late right now, null when it is not sending anything; passed: it has already gone by
 export function delay(w, p, data, now) {
   if (w.k === 'tren') { const t = data.trains.find(t => String(t.n) === p.id); return { gone: data.cancelled.includes(p.id), late: t ? t.late : null, passed: false }; }
-  const b = (data.buses || []).find(b => b.n === p.id); if (!b) return { gone: false, late: null, passed: false }; const k = p.s.findIndex(q => q[0] === 'b' + b.next); if (b.at) now -= Math.max(0, Math.min(5, (Date.now() / 1000 - b.at) / 60));   // the position is a minute or two old if (k < 0) return { gone: false, late: null, passed: b.next != null && now > p.s[0][1] + 5 };
-  if (k === 0) return { gone: false, late: Math.max(0, now - p.s[0][1]), passed: false }; const a = p.s[k - 1], c = p.s[k], x = X(b.lon), z = Z(b.lat), u = Math.hypot(x - a[2], z - a[3]), v = Math.hypot(x - c[2], z - c[3]), f = u + v ? u / (u + v) : 0; return { gone: false, late: now - (a[1] + (c[1] - a[1]) * f), passed: false };
+  const b = (data.buses || []).find(b => b.n === p.id); if (!b) return { gone: false, late: null, passed: false }; const k = p.s.findIndex(q => q[0] === 'b' + b.next); if (b.at) now -= Math.max(0, Math.min(5, (Date.now() / 1000 - b.at) / 60));   // the position is a minute or two old
+  if (k < 0) return { gone: false, late: null, passed: b.next != null && now > p.s[0][1] + 5 };
+  if (k === 0 || k === 1 && Math.hypot(X(b.lon) - p.s[0][2], Z(b.lat) - p.s[0][3]) < 400) return { gone: false, late: Math.max(0, now - p.s[0][1]), passed: false }; const a = p.s[k - 1], c = p.s[k], x = X(b.lon), z = Z(b.lat), u = Math.hypot(x - a[2], z - a[3]), v = Math.hypot(x - c[2], z - c[3]), f = u + v ? u / (u + v) : 0; return { gone: false, late: now - (a[1] + (c[1] - a[1]) * f), passed: false };
 }
 const T = {
   es: { soon: (n, t) => n < 1 ? `Llega ya a ${t}` : `En ${n} min en ${t}`, ok: h => `Va puntual, pasa a las ${h}.`, late: (d, h) => `Lleva ${d} min de retraso, pasa a las ${h}.`, early: (d, h) => `Va ${d} min adelantado, pasa a las ${h}.`, blind: h => `Según horario, a las ${h}. No está enviando su posición.`, lateT: d => `Lleva ${d} min de retraso`, lateB: (t, h, o) => `Pasará por ${t} a las ${h}, en vez de a las ${o}.`, gone: 'Hoy no circula', goneB: (t, h) => `Cancelado el de las ${h} en ${t}.`, test: 'Avisos activados', testB: 'Así te llegarán los de tus trenes y buses.' },

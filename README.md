@@ -48,7 +48,7 @@ Es un proyecto personal, hecho por afición. No es oficial ni tiene relación co
 
 ## Créditos
 
-Trenes: [Renfe Data](https://data.renfe.com/). Buses: [Open Data Bizkaia](https://www.opendatabizkaia.eus/), CC BY 4.0. Mapa: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), [OpenMapTiles](https://openmaptiles.org/) y [OpenFreeMap](https://openfreemap.org/). Relieve: modelo digital del terreno MDT05, © [Instituto Geográfico Nacional](https://www.ign.es/), CC BY 4.0, y [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) para el horizonte.
+Trenes: [Renfe Data](https://data.renfe.com/). Buses: [Open Data Bizkaia](https://www.opendatabizkaia.eus/), CC BY 4.0. Mapa: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), [OpenMapTiles](https://openmaptiles.org/) y [OpenFreeMap](https://openfreemap.org/). Edificios: Catastro de la Diputación Foral de Bizkaia y OpenStreetMap. Relieve: modelo digital del terreno MDT05, © [Instituto Geográfico Nacional](https://www.ign.es/), CC BY 4.0, y [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) para el horizonte.
 
 ## Derechos
 
