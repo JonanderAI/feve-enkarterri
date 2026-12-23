@@ -322,6 +322,8 @@ function departures(s, c) {
   }
   return o.sort((a, b) => a.in - b.in);
 }
+// town where a service starts; a couple of them are better known by their village
+const fromOf = t => { const n = townName(t.s[0][0]); return { Aiara: 'Respaldiza', Barakaldo: 'Cruces' }[n] || n; };
 const SPAN = 30, cards = {}; let nextIds = new Set();      // SPAN: minutes drawn on each bar
 function board(c) {
   // trains and buses in one list, whatever reaches your town first on top
@@ -333,7 +335,7 @@ function board(c) {
         if (!e || e.id !== x.t.n + x.d + me) {
       const b = el('button', 'card'); b.innerHTML = '<div class="m"><span class="bd"></span><span class="dn"><strong></strong><em></em></span><span class="big"></span></div><div class="way"><u></u><b></b></div><div class="ends"><span class="w"></span><span class="clk"></span></div><div class="then"></div>';
       const n = { id: x.t.n + x.d + me, b, q: s => b.querySelector(s) }; e ? e.b.replaceWith(b) : prevCard ? prevCard.after(b) : B.prepend(b); e = cards[k] = n; b.onclick = () => open(x.t, x.d);
-      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); n.q('strong').textContent = x.t.dest;
+      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); { const from = fromOf(x.t), to = x.t.dest.replace('Bilbao La Concordia', 'Bilbao'); n.q('strong').replaceChildren(...(from && from !== to ? [el('i', '', from + ' – ')] : []), to); }
       const w = n.q('.way'); n.t = n.q('.way b'); n.dots = []; for (let i = 0; i < x.i; i++) { const m = x.t.s[x.i][2] - x.t.s[i][2]; if (m > SPAN) continue; const p = el('i'); p.style.left = (1 - m / SPAN) * 100 + '%'; w.append(p); n.dots.push([1 - m / SPAN, p]); }
     }
     if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
@@ -464,9 +466,12 @@ const short = s => name(s).replace('Bilbao La Concordia', 'Bilbao').replace(' Zo
 for (const k of ['from', 'to']) $(k).onchange = () => { store.set(k, $(k).value); fresh($('p-dep')); draw(); };
 $('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw;
 $('swap').onclick = () => { const a = $('from').value, s = $('swap'); $('from').value = $('to').value; $('to').value = a; store.set('from', $('from').value); store.set('to', a); s.classList.remove('t'); void s.offsetWidth; s.classList.add('t'); fresh($('p-dep')); draw(); };
-const kindUi = () => { const [T, B] = $('kinds').children; T.setAttribute('aria-pressed', kinds !== 'bus'); B.setAttribute('aria-pressed', kinds !== 'tren'); };
-// each button hides or shows its own; the last one left stays on
-[...$('kinds').children].forEach((b, i) => { b.onclick = () => { const own = i ? 'bus' : 'tren', other = i ? 'tren' : 'bus'; kinds = kinds === 'ambos' ? other : kinds === own ? own : 'ambos'; const o = live.get(sel); if (o && !kindOn(o.t)) deselect(); store.set('ver', kinds); buzz(); kindUi(); draw(); }; }); kindUi();
+// one selector for what is shown: both, trains or buses
+const KINDS = { ambos: 'Bus y tren', bus: 'Bus', tren: 'Tren' }, kindIc = k => (k === 'ambos' ? ['bus', 'tren'] : [k]).map(n => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${n}"/></svg>`).join('');
+const kindOpen = on => { $('kmenu').hidden = !on; $('kbtn').setAttribute('aria-expanded', on); };
+function kindUi() { $('kbtn').innerHTML = `${kindIc(kinds)}<span>${KINDS[kinds]}</span>${icon('down')}`; for (const b of $('kmenu').children) b.setAttribute('aria-checked', b.dataset.k === kinds); }
+$('kmenu').replaceChildren(...Object.keys(KINDS).map(k => { const b = el('button'); b.dataset.k = k; b.role = 'menuitemradio'; b.innerHTML = `<i>${kindIc(k)}</i><span>${KINDS[k]}</span>`; b.onclick = () => { kinds = k; kindOpen(false); $('kbtn').focus(); const o = live.get(sel); if (o && !kindOn(o.t)) deselect(); store.set('ver', k); buzz(); kindUi(); if (gpsAt) drawNotes(); draw(); }; return b; }));
+$('kbtn').onclick = () => kindOpen($('kmenu').hidden); addEventListener('pointerdown', e => { if (!$('kinds').contains(e.target)) kindOpen(false); }); $('kinds').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('kmenu').hidden) { e.stopPropagation(); kindOpen(false); $('kbtn').focus(); } }); kindUi();
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { show(b.dataset.t); if (b.dataset.t === 'here') goMe(); });
 const subTab = i => { [...$('sub').children].forEach((b, k) => b.setAttribute('aria-selected', k === i)); $('sub').style.setProperty('--i', i); $('stops').hidden = i !== 0; $('cams').hidden = i !== 1; $('tf').hidden = i !== 2; }; [...$('sub').children].forEach((b, k) => { b.onclick = () => subTab(k); }); subTab(0);
 $('back').onclick = () => { const p = live.get(sel)?.pos.clone(); deselect(); if (tab === 'here') goMe(); else if (p) fly(p, near(800), .95); };
@@ -527,8 +532,8 @@ const KIND = { cut: 'Servicio cortado', delay: 'Retrasos en la línea', access: 
 function sinceTxt(iso) { if (!iso) return ''; const d = new Date(iso), n = new Date(), p = v => String(v).padStart(2, '0'), h = `${p(d.getHours())}:${p(d.getMinutes())}`; return d.toDateString() === n.toDateString() ? `Desde las ${h}` : `Desde el ${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; }
 // the line-wide ones and those of your station come first; the rest wait behind a tap
 function drawNotes() {
-  const n = $('notes'), k = JSON.stringify(notes) + me; if (n.dataset.k === k) return; n.dataset.k = k;
-  const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x), here = new Set(busPat.flatMap((p, i) => callAt(i, me) >= 0 ? [p.line] : [])), mine = x => x.lines ? x.lines.some(l => here.has(l)) : towns.get(me).st.length > 0 && (!x.station || towns.get(me).st.some(k => name(k) === x.station)), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
+  const n = $('notes'), k = JSON.stringify(notes) + me + kinds; if (n.dataset.k === k) return; n.dataset.k = k;
+  const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x).filter(x => kindOn({ bus: !!x.lines })), here = new Set(busPat.flatMap((p, i) => callAt(i, me) >= 0 ? [p.line] : [])), mine = x => x.lines ? x.lines.some(l => here.has(l)) : towns.get(me).st.length > 0 && (!x.station || towns.get(me).st.some(k => name(k) === x.station)), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
   const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.lines ? `${x.kind === 'cut' ? 'Paradas anuladas' : 'Aviso'} en ${x.lines.join(', ')}` : x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && 'Ver más'].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? 'Ver menos' : 'Ver más'].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
   // one foldable group per means of transport; its title already says the worst of what is inside
   const out = [['tren', 'Tren', L.filter(x => mine(x) && !x.lines)], ['bus', 'Bizkaibus', L.filter(x => mine(x) && x.lines)], ['otros', 'Otras estaciones', L.filter(x => !mine(x) && !x.lines && towns.get(me).st.length)]].filter(g => g[2].length).map(([id, title, G]) => {
@@ -583,7 +588,7 @@ function frame(t) {
   cam.updateMatrixWorld(); renderer.render(scene, cam); pins();
   if (t - tu > 1000) {
     tu = t; tick++; const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
-    if (FEED) { const a = Math.round((Date.now() - gpsAt) / 1000); $('live').classList.toggle('on', a < 180); $('livet').textContent = a < 75 ? 'En directo' : a < 180 ? 'En directo, hace 2 min' : 'Según horario'; }
+    if (FEED) { const a = Math.round((Date.now() - gpsAt) / 1000); $('live').classList.toggle('on', a < 180); $('livet').textContent = a < 75 ? 'En directo' : a < 180 ? 'Hace 2 min' : 'Según horario'; }
     if (sel) { drawDetail(); board(c); } else if (!still && (tab === 'run' || tab === 'here')) draw(); else if (!still && tick % 30 === 0) draw();
   }
 }
