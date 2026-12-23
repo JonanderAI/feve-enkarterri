@@ -32,7 +32,7 @@ export function startLoader(renderer) {
   const roof = new THREE.CylinderGeometry(.01, 4.6, 2.6, 4).rotateY(Math.PI / 4).scale(1, 1, 1.35), C = []; for (const [z, o] of [[40, 15], [56, 21], [66, 14], [150, -16], [164, -22], [176, -15], [372, 16], [388, -17], [392, 24]]) { const x = px(z) + o; C.push([x, ground(x, z) - .8, z, yaw(z), 1]); } inst(mergeColored([[box(6, 5.6, 8.4, 0, 2.8, 0), [.98, .97, .95]], [roof.translate(0, 6.9, 0), [.86, .55, .43]], [box(1.1, 1.3, .1, -1.5, 3.6, 4.22), [.42, .5, .56]], [box(1.1, 1.3, .1, 1.5, 3.6, 4.22), [.42, .5, .56]], [box(.1, 1.3, 1.1, 3.02, 3.6, 2), [.42, .5, .56]], [box(.1, 1.3, 1.1, 3.02, 3.6, -2), [.42, .5, .56]], [box(.1, 1.3, 1.1, -3.02, 3.6, 2), [.42, .5, .56]], [box(.1, 1.3, 1.1, -3.02, 3.6, -2), [.42, .5, .56]]]), M.vc, C);
   const river = new THREE.Mesh(new THREE.PlaneGeometry(300, 24).rotateX(-Math.PI / 2), M.river); river.position.set(0, -13.6, 275); part.add(river);
   for (const k of [-1, 0, 1]) { const c = part.clone(); c.position.z = k * L; scene.add(c); }
-  const train = makeTrain(3600, 'Karrantza'), u = train.userData; scene.add(train); setTrainNight(.25);
+  const train = makeTrain(3600, 'Karrantza'), u = train.userData; scene.add(train); for (const x of u.xray) x.visible = false; setTrainNight(.25);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), t0 = performance.now(); let d = 20, prev = t0, v = 6, run = true, out = 0;
   const at = (z, o) => o.set(px(z), py(z), z);
   function frame() {
