@@ -174,7 +174,7 @@ function syncTrains(c) {
     if (!o) {
       if (t.bus) tracks[t.l] ||= roadTrack(busPat[t.p].sh);
       o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: t.bus ? makeBus(t.badge, t.dest) : makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
-      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip glass'); const b = el('b'); o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; p.append(o.tip, b); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => select(id); $('pins').append(p);
+      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip'); o.tip.innerHTML = '<i class="dirc"><svg viewBox="0 0 24 24"><path/></svg><b class="num"></b></i><span class="txt"></span>'; p.append(o.tip); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => { const L = o.many > 1 && o.crew; if (!L) return select(id); const B = new THREE.Box3().setFromPoints(L.map(v => v.pos)), m = B.getCenter(new THREE.Vector3()); fly(m, clamp(B.getSize(new THREE.Vector3()).length() * 1.6, 500, dist0() * .4), 1, yawNow(), 1300); }; $('pins').append(p);
     }
     if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
     o.on = w.d != null && (!t.bus || inMap(tracks[t.l].at(w.d, V))); o.vis = sel === id || !sel && visible(t); o.g.visible = o.on && o.vis;
@@ -201,38 +201,52 @@ function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr
 // moving (turned to where it heads), standing at a platform, no live signal
 const STATE = { go: ['M12 19V5M6 11l6-6 6 6', _t('En marcha')], stop: ['M8.5 6v12M15.5 6v12', _t('Parado')], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', _t('Sin señal')] };
 function tipOf(o) {
-  const on = o.id === sel, w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace(BIOL, BIO), k = on + w; if (o.tk !== k) { o.tk = k; o.tip.firstChild.textContent = w; o.tw = (on ? 58 : 50) + w.length * (on ? 8 : 7.4); }
-  const g = !on ? 'go' : o.w.stop ? 'stop' : o.mute ? 'mute' : 'go'; if (o.tg !== g) { o.tg = g; o.tip.querySelector('path').setAttribute('d', STATE[g][0]); o.tip.lastChild.setAttribute('aria-label', STATE[g][1]); }
-  o.tip.lastChild.firstChild.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
+  const on = o.id === sel, m = on ? null : nextEta.get(o.id), w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace(BIOL, BIO), t = m == null || m > 90 ? '' : m < .7 ? _t('ahora') : `${Math.round(m)} min`, k = w + '|' + t; if (o.tk !== k) { o.tk = k; o.tip.lastChild.replaceChildren(w, ...(t ? [el('small', '', t)] : [])); }
+  const g = !on ? 'go' : o.w.stop ? 'stop' : o.mute ? 'mute' : 'go', p = o.tip.querySelector('path'); if (o.tg !== g) { o.tg = g; p.setAttribute('d', STATE[g][0]); p.parentNode.setAttribute('aria-label', STATE[g][1]); }
+  p.parentNode.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
 }
 const rankOf = o => o.id === sel ? 0 : nextIds.has(o.id) ? 1 : o.t.bus ? 3 : 2; let tickP = 0; const show2 = () => show('here');
+// Every vehicle is a small disc right on top of it, pointing where it goes. It opens into a name only when it matters and
+// there is room: first what is coming to your town, with its minutes. Those that crowd together become one disc with a number.
+let laidAt = 0, laidKey = '', plan = new Map();
+const D = 26, measure = (o, k, el, q) => { const L = o.lab ||= {}; if (L.k !== k) { L.k = k; L.w = 0; } if (!L.w) { const t = el.querySelector(q); L.w = t.scrollWidth; } return L.w; };
 function pins() {
-  const inTun = mode === 'cab' && live.get(sel)?.tun; const used = [mobile.matches ? [innerWidth / 2, 32, innerWidth, 54] : [205, 34, 370, 54]], hit = (x, y, w, h) => used.some(r => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < (r[3] + h) / 2);
-  { const m = spot(me), q = m && !sel && project(m.p, 9); if (q) used.push([q[0], q[1] - 18, 40 + name(m.s).length * 8, 40]); }
-  // chosen one first, then the next of your town, then trains, then buses: whoever comes later gives way
-  const order0 = [...live.values()].sort((a, b) => rankOf(a) - rankOf(b));
-  for (const o of order0) {
-    const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + 1, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far;
-    o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); continue; }
-    const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o);
-    const w = o.tw; let y = q[1], wide = o.id === sel; for (let n = 0; n < 3 && !wide; n++) { wide = !hit(q[0], y - 26, w * (o.wide ? .92 : 1.02), o.wide ? 30 : 36); if (!wide) y -= 36; }
-    o.wide = wide; o.pin.classList.toggle('dot', !wide); o.pin.classList.remove('off'); if (!wide) y = q[1]; const lift = q[1] - y; if (o.lift !== lift) { o.lift = lift; o.tip.style.setProperty('--up', lift + 'px'); }
-    if (wide) { o.pin.style.transform = `translate(${q[0]}px,${y}px) translate(-50%,-100%)`; used.push([q[0], y - 26, w, 36]); } else o.pin.style.transform = `translate(${q[0]}px,${y}px) translate(-50%,-50%)`;
+  const inTun = mode === 'cab' && live.get(sel)?.tun, so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null, track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [], cars = [], marks = [], dist = dist0(), wide = dist > 2600;
+  for (const o of [...live.values()].sort((a, b) => rankOf(a) - rankOf(b))) {
+    const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + .4, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far; o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); o.open = false; continue; }
+    const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o); cars.push([o, q[0], q[1] - (far ? 0 : D / 2 + 7)]);
   }
-  const so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null;
-  const track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [];
+  const addStop = (s, el, q, key, dy) => { marks.push([s, el, q[0], q[1] - dy, key]); };
   for (const s of byMe()) {
-    if (nextS && s.s !== nextS) { s.b.classList.add('off'); continue; }
-    const far = s.p.distanceTo(cam.position), q = !inTun && far < (s.s === me ? 2e5 : [150000, 26000, 15000, 8000][s.rank]) && project(s.p, 9), w = s.b.w ||= (s.s === me ? 40 : 24) + name(s.s).length * 7.8;
-    if (!q || s.s !== me && !pn.includes(s.s) && hit(q[0], q[1] - 18, w, 38)) { s.b.classList.add('off'); continue; }
-    s.b.classList.remove('off'); s.b.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 18, w, 38]);
+    const far = s.p.distanceTo(cam.position), mine = s.s === me, q = !(nextS && s.s !== nextS) && !inTun && far < (mine ? 2e5 : [60000, 14000, 7000, 4500][s.rank]) && project(s.p, 7); if (!q) { s.b.classList.add('off'); s.open = false; continue; }
+    addStop(s, s.b, q, mine ? 0 : pn.includes(s.s) || nextS ? 1 : 4, 12);
   }
   const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
   for (const s of order) {
-    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, show = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)), q = show && project(s.p, 3.6);
-    const w = 34 + name(s.s).length * 7.2; if (!q || !pn.includes(s.s) && hit(q[0], q[1] - 16, w, 32)) { s.b?.classList.add('off'); continue; }
-    if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); s.b.classList.remove('off'); s.b.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 16, w, 32]);
+    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
+    if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.setAttribute('aria-label', name(s.s)); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); addStop(s, s.b, q, mineB ? 0 : pn.includes(s.s) ? 1 : 5, 10);
   }
+  // who is open, closed or grouped is settled five times a second; positions follow every frame
+  const now = performance.now(), key = sel + mode + me + kinds + cars.length + marks.length; if (now - laidAt > 200 || key !== laidKey) { laidAt = now; laidKey = key; arrange(cars, marks, wide); }
+  for (const [o, x, y] of cars) { const st = plan.get(o) || 0, c = o.pin.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); o.pin.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
+  for (const [s, b, x, y] of marks) { const st = plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
+}
+function arrange(cars, marks, wide) {
+  const old = plan, boxes = [], next = plan = new Map(), top = mobile.matches ? [innerWidth / 2, 28, innerWidth, 60] : [200, 34, 400, 60], low = mobile.matches ? innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--sh-h')) || 300) : innerHeight;
+  const free = (b, own) => !boxes.some(v => v[4] !== own && Math.abs(v[0] - b[0]) < (v[2] + b[2]) / 2 && Math.abs(v[1] - b[1]) < (v[3] + b[3]) / 2) && b[0] - b[2] / 2 > 4 && b[0] + b[2] / 2 < innerWidth - 4;
+  boxes.push([...top, null]);
+  // groups: whoever lies under a more important disc joins it
+  const G = []; for (const [o, x, y] of cars) { const g = o.id !== sel && G.find(g => g.o.id !== sel && Math.hypot(g.x - x, g.y - y) < (g.in.has(o) || o.group === g.o ? 30 : 23)); if (g) { g.L.push(o); next.set(o, -1); o.group = g.o; } else { G.push({ o, x, y, L: [o], in: new Set() }); o.group = null; } }
+  for (const g of G) { const n = g.L.length; if (g.o.many !== n) { g.o.many = n; g.o.pin.classList.toggle('many', n > 1); g.o.pin.querySelector('.num').textContent = n > 1 ? n : ''; } g.o.crew = g.L; const mix = g.L.some(o => o.t.color !== g.o.t.color); g.o.pin.classList.toggle('mix', mix); boxes.push([g.x, g.y, D + 4, D + 4, g.o]); }
+  for (const o of cars) if (!G.some(g => g.o === o[0])) o[0].many = 0;
+  const tryOpen = (o, x, y, w, h) => { const was = old.get(o) || 0, pad = was > 0 ? -3 : 5, W1 = w + D + 10; for (const side of was === 2 ? [2, 1] : [1, 2]) { const b = [x + (side === 1 ? 1 : -1) * (W1 / 2 - D / 2), y, W1 + pad, h + pad, o]; if (free(b, o)) { boxes.push(b); next.set(o, side); return true; } } next.set(o, 0); return false; };
+  // your town first, then the chosen one, what is coming to you, the stops around it, and the rest while there is room
+  for (const m of marks) if (m[4] === 0) { const w = measure(m[0], 'me' + name(m[0].s), m[1], 'em'), W1 = w + 22; const right = m[2] + W1 < innerWidth; next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, 36, m[0]]); }
+  G.sort((a, b) => (nextEta.get(a.o.id) ?? 1e3) - (nextEta.get(b.o.id) ?? 1e3)); const car = g => tryOpen(g.o, g.x, g.y, measure(g.o, g.o.tk, g.o.pin, '.txt'), g.o.id === sel ? 34 : 28); for (const g of G) if (g.o.id === sel) car(g);
+  let n = 0; for (const g of G) if (g.o.id !== sel && nextIds.has(g.o.id) && g.L.length === 1) { if (n < (wide ? 5 : 9)) n += car(g); else next.set(g.o, 0); }
+  for (const m of marks) if (m[4] === 1) { boxes.push([m[2], m[3], 24, 24, m[0]]); tryOpen(m[0], m[2], m[3], measure(m[0], name(m[0].s), m[1], 'em'), 26); }
+  for (const g of G) if (!next.has(g.o)) { if (g.L.length > 1 || wide) next.set(g.o, 0); else car(g); }
+  const seen = new Set(); for (const m of marks) if (m[4] > 1) { const nm = name(m[0].s), dup = [...seen].some(v => v[0] === nm && Math.hypot(v[1] - m[2], v[2] - m[3]) < 130); if (dup || m[3] > low || !free([m[2], m[3], 20, 20, m[0]], m[0])) { next.set(m[0], -1); continue; } seen.add([nm, m[2], m[3]]); boxes.push([m[2], m[3], 22, 22, m[0]]); if (!tryOpen(m[0], m[2], m[3], measure(m[0], nm, m[1], 'em'), 24) && wide) next.set(m[0], -1); }
 }
 
 // ---------- camera
@@ -334,11 +348,11 @@ function departures(s, c) {
 }
 // town where a service starts; a couple of them are better known by their village
 const fromOf = t => { const n = townName(t.s[0][0]); return inLang({ Aiara: 'Respaldiza', Barakaldo: 'Cruces' }[n] || n); };
-const SPAN = 30, cards = {}; let nextIds = new Set();      // SPAN: minutes drawn on each bar
+const SPAN = 30, cards = {}; const nextEta = new Map(); let nextIds = new Set();      // SPAN: minutes drawn on each bar
 let walk = clamp(+(store.get('pie') || 0), 0, 45);
 function board(c) {
   // trains and buses in one list, whatever reaches your town first on top
-  const L0 = departures(me, c).filter(x => kindOn(x.t)), B = $('board'), G = new Map(); nextIds = new Set(); for (const x of L0) { const k = x.t.bus ? x.t.badge + x.t.dest : outward(x.t) ? x.t.l : 'i'; if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
+  const L0 = departures(me, c).filter(x => kindOn(x.t)), B = $('board'), G = new Map(); nextIds = new Set(); nextEta.clear(); for (const x of L0) { const k = x.t.bus ? x.t.badge + x.t.dest : outward(x.t) ? x.t.l : 'i'; if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
   const today1 = L0.some(x => !x.gone && !x.tomorrow), keys = [...G.keys()].map(k => [k, G.get(k).find(x => !x.gone)]).filter(([, x]) => x && (!today1 || !x.tomorrow || !x.t.bus)).sort((a, b) => a[1].in - b[1].in).slice(0, 10).map(v => v[0]);
   for (const k in cards) if (!keys.includes(k)) { cards[k].b.remove(); delete cards[k]; }
   let prevCard = null; for (const k of keys) {
@@ -350,7 +364,7 @@ function board(c) {
       const w = n.q('.way'); n.t = n.q('.way b'); n.dots = []; for (let i = 0; i < x.i; i++) { const m = x.t.s[x.i][2] - x.t.s[i][2]; if (m > SPAN) continue; const p = el('i'); p.style.left = (1 - m / SPAN) * 100 + '%'; w.append(p); n.dots.push([1 - m / SPAN, p]); }
     }
     if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
-    prevCard = e.b; if (x.L) nextIds.add(x.t.n + x.d);
+    prevCard = e.b; if (x.L) { nextIds.add(x.t.n + x.d); nextEta.set(x.t.n + x.d, x.in); }
     const clk = e.q('.clk'), dl = Math.round(x.late), fin = _t('Llega a las {0}', hm(x.t.s.at(-1)[1] + (x.L?.gps ? Math.round(drift(x.L.late, x.t.s.at(-1)[1], x.L.m0)) : Math.max(0, dl)))); if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
     if (far) clk.textContent = x.tomorrow ? _t('mañana') : ''; else if (gpsAt && Math.abs(dl) >= 1) clk.replaceChildren(el('s', '', hm(x.at)), el('b', dl > 0 ? 'late' : 'ontime', hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
     const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? _t('En la parada') : _t('En la vía') : _t('Llegando'); else if (x.in < 59.5) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
