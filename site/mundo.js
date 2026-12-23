@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const W = 2048;
 export const RELIEF = 1.5;                       // heights are drawn taller than they are, so the valleys read from far away
 const PAL = {
-  gris: { plain: true, land: '#dadfe5', urban: '#dadfe5', water: '#a9c9e2', road: '#ffffff', big: '#ffffff', casing: '#b4bdc9', path: '#c3cad4', dash: '#aeb7c4', bank: '#8fb0cb', wall: ['#f6f5f2', '#f1f0ed', '#f9f8f6'], shed: ['#efeeeb'], flat: ['#fbfaf8', '#f5f4f1'], tile: ['#e9e6e1', '#e3e1dd', '#eeebe6'], wood: '#d6dcdb', tree: (k, r) => [.36 + r() * .06, .07 + r() * .05, .77 + r() * .09] },
+  gris: { plain: true, land: '#dadfe5', urban: '#dadfe5', water: '#a9c9e2', road: '#ffffff', big: '#ffffff', casing: '#98a4b5', path: '#b4bdc9', dash: '#a3adbb', bank: '#8fb0cb', wall: ['#f6f5f2', '#f1f0ed', '#f9f8f6'], shed: ['#efeeeb'], flat: ['#fbfaf8', '#f5f4f1'], tile: ['#e9e6e1', '#e3e1dd', '#eeebe6'], wood: '#d6dcdb', tree: (k, r) => [.36 + r() * .06, .07 + r() * .05, .77 + r() * .09] },
 };
 const mobile = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
 const Q = mobile ? { near: 1024, mid: 512, nearR: 1900, midR: 5200, bldR: 3300 }
@@ -118,7 +118,7 @@ export class World {
     const std = o => new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0, ...o });
     return {
       wall: this.lens(std({ vertexColors: true, side: THREE.DoubleSide })), roof: this.lens(std({ vertexColors: true, side: THREE.DoubleSide })),
-      deck: std({ color: 0xffffff, side: THREE.DoubleSide }), stone: std({ color: 0xb9b2a5, side: THREE.DoubleSide }), dark: std({ color: 0x3b4044 }), platform: std({ color: 0xc7bcb0 }), edge: std({ color: 0xe6b24a }),
+      deck: std({ color: 0xffffff, side: THREE.DoubleSide }), plate: std({ color: 0xaab3bf }), sig: std({ color: 0xc8323c }), stone: std({ color: 0xb9b2a5, side: THREE.DoubleSide }), dark: std({ color: 0x3b4044 }), platform: std({ color: 0xc7bcb0 }), edge: std({ color: 0xe6b24a }),
       ballast: std({ color: 0x8d8780, side: THREE.DoubleSide }), rail: std({ color: 0x8b8f92, roughness: .35, metalness: .6, side: THREE.DoubleSide }),
       lampGlow: new THREE.PointsMaterial({ size: 7, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, 'rgba(255,240,200,1)'); q.addColorStop(.3, 'rgba(255,196,110,.5)'); q.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })(), transparent: true, opacity: .85, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }),
       glass: std({ color: 0xbfd6e2, transparent: true, opacity: .38, roughness: .1 }), pole: std({ color: 0x9aa3a5 }), wire: new THREE.LineBasicMaterial({ color: 0x5a6265, transparent: true, opacity: .7 })
@@ -130,8 +130,8 @@ export class World {
   }
   // sharp ground around the point being watched, blended over the tile textures
   sharpen(x, z, on) {
-    const S = 640, N = mobile ? 1536 : 2048, u = this.U.hiR.value; if (!on) { u.w = 0; return; }
-    const same = this.hiK === this.style; if (u.w && same && Math.hypot(x - u.x - S / 2, z - u.y - S / 2) < 130) return;
+    const S = mobile ? 560 : 680, N = mobile ? 2048 : 3072, u = this.U.hiR.value; if (!on) { u.w = 0; return; }
+    const same = this.hiK === this.style; if (u.w && same && Math.hypot(x - u.x - S / 2, z - u.y - S / 2) < 110) return;
     if (!this.hc) { this.hc = document.createElement('canvas'); this.hc.width = this.hc.height = N; const t = this.U.hi.value = new THREE.CanvasTexture(this.hc); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }
     const g = this.hc.getContext('2d'), x0 = x - S / 2, z0 = z - S / 2, k = N / S; this.hiK = this.style; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, N, N);
     for (const t of this.tiles) { const X = t.x * W - x0, Z = t.y * W - z0; if (X > S || Z > S || X + W < 0 || Z + W < 0) continue; g.save(); g.setTransform(k, 0, 0, k, X * k, Z * k); g.beginPath(); g.rect(0, 0, W, W); g.clip(); this.draw(g, t, 6000); g.restore(); }
@@ -157,7 +157,8 @@ export class World {
       }
     }
     poly(m.f, P.wood);
-    const line = (q, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for (let i = 1; i < q.length; i += 2) i > 1 ? g.lineTo(q[i], q[i + 1]) : g.moveTo(q[i], q[i + 1]); g.stroke(); };
+    const trace = q => { const n = q.length; g.beginPath(); g.moveTo(q[1], q[2]); if (n < 6) { g.lineTo(q[3], q[4]); return; } for (let i = 3; i < n - 3; i += 2) g.quadraticCurveTo(q[i], q[i + 1], i + 4 >= n ? q[i + 2] : (q[i] + q[i + 2]) / 2, i + 4 >= n ? q[i + 3] : (q[i + 1] + q[i + 3]) / 2); }, len = q => { let l = 0; for (let i = 3; i < q.length; i += 2) l += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); return l; };
+    const line = (q, w, col) => { if (q.length < 5) return; g.strokeStyle = col; g.lineWidth = w; trace(q); g.stroke(); };
     g.lineCap = g.lineJoin = 'round';
     for (const q of this.bld[t.k] || []) {        // urban ground around buildings
       if (res < 512) break; if (P.plain) { const w = q[0] > 9 ? 9 : 5; g.beginPath(); for (let i = 2; i < q.length; i += 2) i > 2 ? g.lineTo(q[i] / 2, q[i + 1] / 2) : g.moveTo(q[i] / 2, q[i + 1] / 2); g.closePath(); g.strokeStyle = 'rgba(96,110,132,.1)'; for (const f of [1, .55, .22]) { g.lineWidth = w * f; g.stroke(); } continue; }
@@ -173,9 +174,10 @@ export class World {
     g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of m.v || []) line(q, q[0] > 1 ? 11 : 3, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over';
     const RW = [1.6, 4, 6.5, 9, 11, 17], min = 1.1 / s;
     const rs = (m.r || []).filter(q => P.plain ? q[0] > (res > 3000 ? -1 : res > 600 ? 0 : 2) : q[0] || res > 600).sort((a, b) => a[0] - b[0]);
-    if (res > 600) for (const q of rs) if (q[0] > (P.plain ? 0 : 1)) line(q, RW[q[0]] + (P.plain ? 1.5 : 3.4), P.casing);
+    if (res > 600) for (const q of rs) if (q[0] > (P.plain ? 0 : 1)) line(q, RW[q[0]] + 1.1, P.casing);
     for (const q of rs) if (q[0] > 1 || res > 400) line(q, Math.max(RW[q[0]], q[0] > 2 ? min : 0), q[0] === 0 ? P.path : q[0] < 5 ? P.road : P.big);
-    if (res > 1000) { g.setLineDash([8, 10]); for (const q of rs) if (q[0] > 2) line(q, q[0] > 4 ? .8 : .45, P.dash || '#f7f4ec'); g.setLineDash([]); if (!P.plain) for (const q of rs) if (q[0] > 3 && res > 1500) { g.globalAlpha = .7; line(q, RW[q[0]] - .9, '#f7f4ec'); line(q, RW[q[0]] - 1.5, q[0] > 4 ? P.big : P.road); g.globalAlpha = 1; } }
+    if (res > 1000) for (const q of rs) if (q[0] > 1) { const l = len(q), m = q[0] > 3 ? 16 : 9, w = q[0] > 4 ? .5 : .32; if (l < m * 2 + 26) continue; g.strokeStyle = P.dash; g.lineWidth = w; g.lineCap = 'butt';
+      const u = l - m * 2, k = Math.max(1, Math.round(u / 13)), a = u / k; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .42, a * .58]).flat(), 0, m * 2]); trace(q); g.stroke(); if (q[0] > 4) { g.setLineDash([]); g.globalAlpha = .55; line(q, RW[5] - 1.6, P.dash); line(q, RW[5] - 2.2, P.big); g.globalAlpha = 1; g.strokeStyle = P.dash; g.lineWidth = w; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .42, a * .58]).flat(), 0, m * 2]); trace(q); g.stroke(); } g.setLineDash([]); g.lineCap = 'round'; }
     if (res >= 512) { const big = (m.v || []).filter(q => q[0] > 1); poly(m.w, P.water); for (const q of big) line(q, 11, P.water); g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of big) line(q, 11, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over'; }
   }
   ground(t, lvl) {
@@ -319,7 +321,9 @@ function decks(world, G) {
   const mk = (d, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setIndex(d.i); const f = g.toNonIndexed(); f.computeVertexNormals(); const o = new THREE.Mesh(f, m); o.castShadow = o.receiveShadow = o.userData.deck = true; G.add(o); }; mk(top, M.deck); mk(bod, M.stone);
 }
 
-export function buildRailway(world, tracks, split, names, via, under) {
+// long jobs hand the screen back every few milliseconds, so the loading scene keeps moving
+let since = 0; export const breathe = async () => { if (performance.now() - since < 9) return; await new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); since = performance.now(); };
+export async function buildRailway(world, tracks, split, names, via, under) {
   const M = world.mats, G = new THREE.Group(), r0 = rnd(9);
   // ballast with painted sleepers, 2.4 m of track per repeat, the same for main lines and sidings
   const bed = () => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rnd(3), px = m => (m + 1.6) / 3.2 * 512; g.fillStyle = '#b9c0ca'; g.fillRect(0, 0, 512, 512);
@@ -336,9 +340,10 @@ export function buildRailway(world, tracks, split, names, via, under) {
   const cell = {}, keyOf = (x, z) => Math.floor(x / 12) + ',' + Math.floor(z / 12); for (const P of [tracks[0].p, tracks[1].p, ...via[2]]) P.forEach((q, i) => { if (P === tracks[1].p && i < split + 3) return; const n = P[i + 1]; for (const f of n ? [0, .5] : [0]) { const x = q[0] + (n ? (n[0] - q[0]) * f : 0), z = q[1] + (n ? (n[1] - q[1]) * f : 0); (cell[keyOf(x, z)] ||= []).push([x, z, P]); } });
   const crowd = (x, z, own) => { for (const a of [-3, 3]) for (const b of [-3, 3]) for (const q of cell[keyOf(x + a, z + b)] || []) if (q[2] !== own && Math.hypot(q[0] - x, q[1] - z) < 3.1) return true; return false; };
   // one stretch of track: ballast, rails, bridges, tunnel lining and overhead line
-  function lay(P, step, s0, opt) {
+  async function lay(P, step, s0, opt) {
     const n = P.length, halls = opt.halls || [];
     for (let c = s0; c < n - 1; c += 120) {
+      await breathe();
       const e = Math.min(n - 1, c + 120), A = { tp: [], tu: [], ti: [], bp: [], bi: [], rp: [], ri: [], hp: [], hi: [], sp: [], si: [], qp: [], qi: [], qc: [], wire: [] };
       let pt = -1, pb = -1, pr = [-1, -1], ph = [-1, -1], ps = -1, pq = -1;
       for (let i = c; i <= e; i++) {
@@ -354,7 +359,7 @@ export function buildRailway(world, tracks, split, names, via, under) {
         if (opt.wire && i < e && opt.wire(i)) {
           const N = P[i + 1], h = j => 6.35 - .75 * (1 - Math.abs((j % 5) / 2.5 - 1)), t = P[i + 1][3] === 1 || k === 1; A.wire.push(x, y + 5.15, z, N[0], N[2] + 5.15, N[1]);
           if (!t) { A.wire.push(x, y + h(i), z, N[0], N[2] + h(i + 1), N[1], x, y + 5.15, z, x, y + h(i), z); }
-          if (i % 5 === 0 && !k) { const c = [2.75, -2.75].find(o => { const [X, , Z] = at(o, 0); return !crowd(X, Z, P); }); if (c) poles.push([...at(c, -.8), Math.atan2(sx, sz) + (c < 0 ? Math.PI : 0)]); }
+          if (i % 5 === 0 && !k) { const c = [2.75, -2.75].find(o => { const [X, , Z] = at(o, 0); return !crowd(X, Z, P); }); if (c && !world.via.n.some(v => Math.hypot(v[0] - x, v[1] - z) < 9)) poles.push([...at(c, -.8), Math.atan2(sx, sz) + (c < 0 ? Math.PI : 0)]); }
         }
       }
       mk(A.tp, A.ti, mTop, A.tu); mk(A.bp, A.bi, mBed); mk(A.rp, A.ri, M.rail); mk(A.hp, A.hi, mHead); mk(A.sp, A.si, M.stone); mk(A.qp, A.qi, mTube, null, A.qc);
@@ -362,18 +367,18 @@ export function buildRailway(world, tracks, split, names, via, under) {
     }
   }
   const board = text => { const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#7c1f63'; g.fillRect(0, 0, 512, 12); g.fillStyle = '#14161a'; g.textAlign = 'center'; g.textBaseline = 'middle'; let s = 54; do g.font = `700 ${s}px Figtree,sans-serif`; while (g.measureText(text).width > 480 && --s > 20); g.fillText(text, 256, 56); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }); };
-  tracks.forEach((T, ti) => {
-    const s0 = ti ? split - 2 : 0, n = T.p.length, halls = T.stops.filter((_, q) => under.has(names[ti][q][0])); lay(T.p, T.step, s0, { halls, wire: i => !ti || i < split });
+  for (const [ti, T] of tracks.entries()) {
+    const s0 = ti ? split - 2 : 0, n = T.p.length, halls = T.stops.filter((_, q) => under.has(names[ti][q][0])); await lay(T.p, T.step, s0, { halls, wire: i => !ti || i < split });
     for (let i = Math.max(s0, 1); i < n; i++) if ((T.p[i][3] === 1) !== (T.p[i - 1][3] === 1)) {      // tunnel mouths
       const [x, z, y] = T.p[i], [sx, sz] = sideOf(T.p, i), g = new THREE.Group(), inward = T.p[i][3] !== 1, sh = new THREE.Shape(); sh.moveTo(-6.5, -2); sh.lineTo(6.5, -2); sh.lineTo(6.5, 7.2); sh.lineTo(-6.5, 7.2); const ho = new THREE.Path(); ho.moveTo(-2.4, -1.9); ho.lineTo(-2.4, 3.2); ho.absarc(0, 3.2, 2.4, Math.PI, 0, true); ho.lineTo(2.4, -1.9); sh.holes.push(ho);
       const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: false }), M.stone), rim = new THREE.Mesh(new THREE.TorusGeometry(2.6, .28, 6, 20, Math.PI).translate(0, 3.2, inward ? 1.5 : -.1), M.platform), b = new THREE.Mesh(new THREE.PlaneGeometry(5, 8), new THREE.MeshBasicMaterial({ color: 0x0b0d0e, side: THREE.FrontSide })); m.castShadow = true; b.position.set(0, 2, .05); if (!inward) b.rotation.y = Math.PI; g.add(m, rim, b);
       g.position.set(x, y, z); g.rotation.y = Math.atan2(-sz, sx); G.add(g);
     }
     T.stops.forEach((si, q) => {
-      if (ti && si < split) return; const [id, label] = names[ti][q], deep = under.has(id), [lo0, hi0] = via[ti].pl[q], lo = lo0 < -2.2 ? lo0 : 0, hi = hi0 > 2.2 ? hi0 : 0, sides = deep ? [[-1, 1.55], [1, 1.55]] : hi - lo > 2.2 ? [[-1, 1.55 - lo], [1, 1.55 + hi]] : [[-1, 1.55]], mat = board(label), a = Math.max(0, si - 4), b = Math.min(n - 1, si + 4), wd = deep ? 4.6 : 3.7;
+      if (ti && si < split) return; const [id, label] = names[ti][q], deep = under.has(id), [lo0, hi0] = via[ti].pl[q], lo = lo0 < -2.2 ? lo0 : 0, hi = hi0 > 2.2 ? hi0 : 0, sides = deep ? [[-1, 1.55], [1, 1.55]] : hi - lo > 2.2 ? [[-1, 1.55 - lo], [1, 1.55 + hi]] : [[-1, 1.55]], mat = board(label), a = Math.max(0, si - 5), b = Math.min(n - 1, si + 5), wd = deep ? 4.6 : 3.7;
       for (const [s, off] of sides) {
         const pp = [], pi = [], ep = [], ei = [], tp = [], tI = []; let l = -1, l2 = -1, l3 = -1;
-        for (let i = a; i <= b; i++) { const [x, z, y] = T.p[i], [sx, sz] = sideOf(T.p, i), at = (o, dy) => [x + sx * o * s, y + dy, z + sz * o * s]; l = strip(pp, pi, l, [at(off, -1), at(off, .95), at(off + wd, .95), at(off + wd, deep ? .9 : -2.5)]); l2 = strip(ep, ei, l2, [at(off + .45, .965), at(off + .75, .965)]); l3 = strip(tp, tI, l3, [at(off + .02, .97), at(off + .16, .97)]); }
+        for (let i = a; i <= b; i++) { const [x, z, y] = T.p[i], [sx, sz] = sideOf(T.p, i), at = (o, dy) => [x + sx * o * s, y + dy, z + sz * o * s], end = !deep && (i === a || i === b), H = end ? -.9 : .95; l = strip(pp, pi, l, [at(off, -1.6), at(off, H), at(off + wd, H), at(off + wd, deep ? .9 : -1.6)]); if (end) continue; l2 = strip(ep, ei, l2, [at(off + .45, .965), at(off + .75, .965)]); l3 = strip(tp, tI, l3, [at(off + .02, .97), at(off + .16, .97)]); }
         mk(pp, pi, M.platform); mk(ep, ei, M.edge); mk(tp, tI, mEdge);
         const at = (al, la, dy) => { const i = Math.max(0, Math.min(n - 1, Math.round(si + al / T.step))), [x, z, y] = T.p[i], [sx, sz] = sideOf(T.p, i), f = al - (i - si) * T.step; return [x + sx * s * (off + la) + sz * f, y + dy, z + sz * s * (off + la) - sx * f, Math.atan2(-sz, sx) + (s > 0 ? Math.PI : 0)]; };
         for (const al of deep ? [-30, -10, 10, 30] : [-24, 24]) { const [x, y, z, ro] = at(al, deep ? 4.55 : 3.3, deep ? 3 : 3.1), m = new THREE.Mesh(new THREE.PlaneGeometry(deep ? 4 : 3.2, deep ? .75 : .6), mat); m.position.set(x, y, z); m.rotation.y = ro + Math.PI / 2; G.add(m); if (!deep) for (const k of [-1.4, 1.4]) posts.push([...at(al + k, 3.36, .9).slice(0, 3), 2.5]); }
@@ -385,8 +390,24 @@ export function buildRailway(world, tracks, split, names, via, under) {
         }
       }
     });
-  });
-  for (const P of via[2]) if (P.length > 2) lay(P, Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), 0, { low: .03 });
+  }
+  for (const P of via[2]) if (P.length > 2) await lay(P, Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), 0, { low: .03 });
+  // level crossings: the road itself climbs over the rails, with its kerbs and stop lines; slim barriers on both sides
+  const arms = []; { const rp = [], ri = [], kp = [], ki = [], gp = [], gi = [], sp = [], si = [], ep = [], ei = []; for (const [x, z, y0, a, r, w0, l, d] of world.via.n) {
+    const y = y0 * RELIEF, fx = Math.sin(r), fz = Math.cos(r), tx = Math.sin(a), tz = Math.cos(a), w = w0 - .6, H = w / 2, sn = Math.max(.42, Math.abs(tx * fz - tz * fx)), flat = 1.9 / sn, end = 13 / sn;
+    const top = u => { const k = Math.min(1, Math.max(0, (Math.abs(u) - flat) / (end - flat))), e = k * k * (3 - 2 * k), g = world.h(x + fx * end * Math.sign(u || 1), z + fz * end * Math.sign(u || 1)) - .75; return (y + .135) * (1 - e) + g * e; };
+    let p = -1, q = -1, c = -1, e0 = -1, e1 = -1; const N = 22; for (let n = 0; n <= N; n++) { const u = (n / N * 2 - 1) * end, h = top(u), at = (o, dy) => [x + fx * u + fz * o, h + dy, z + fz * u - fx * o]; p = strip(rp, ri, p, [at(-H, 0), at(H, 0)]); q = strip(kp, ki, q, [at(-H - .5, 0), at(-H, 0)]); c = strip(kp, ki, c, [at(H, 0), at(H + .5, 0)]); e0 = strip(ep, ei, e0, [at(-H - 2.6, -1.7), at(-H - .5, 0)]); e1 = strip(ep, ei, e1, [at(H + .5, 0), at(H + 2.6, -1.7)]); }
+    for (const o of [-.63, -.41, .41, .63]) { let g = -1; for (const v of [-1, 1]) { const m = v * (H / sn), X = x + tx * m, Z = z + tz * m, at = b => [X + tz * (o + b), y + .142, Z - tx * (o + b)]; g = strip(gp, gi, g, [at(-.045), at(.045)]); } }
+    for (const s of [-1, 1]) {
+      const st = flat + 2.6, u = st * s, side = -s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) g = strip(sp, si, g, [[x + fx * v + fz * o0, top(v) + .02, z + fz * v - fx * o0], [x + fx * v + fz * o1, top(v) + .02, z + fz * v - fx * o1]]); }; line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
+      const o = side * (H + 1.05), px = x + fx * u + fz * o, pz = z + fz * u - fx * o, g = world.h(px, pz), py = Math.max(g, top(u) - .5), e = new THREE.Group(), P = (W, T, L, m, X, Y, Z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(W, T, L), m); b.position.set(X, Y, Z); b.rotation.z = rz; b.castShadow = true; e.add(b); };
+      P(.42, 1.15 + py - g, .42, M.platform, 0, .57 - (py - g) / 2, 0); P(.09, 2.7, .09, M.pole, .5 * side, 1.35, 0); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, .52); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, -.52); P(.62, .26, .1, M.dark, .5 * side, 1.95, 0);
+      e.position.set(px, py, pz); e.rotation.y = r; G.add(e); arms.push({ x: px, y: py + 1.02, z: pz, r: Math.atan2(-fz * side, fx * side), len: w + 1.3, l, d, u: 0 });
+    } }
+    const road = std({ color: 0xf1f3f6 }), kerb = std({ color: 0xa7b1c0 }), gap = std({ color: 0x707a87 }), mark = std({ color: 0xa3adbb }); mk(rp, ri, road); mk(kp, ki, kerb); mk(gp, gi, gap); mk(sp, si, mark); mk(ep, ei, std({ color: 0xe9edf2 })); }
+  const bar = new THREE.InstancedMesh(mergeColored(Array.from({ length: 6 }, (_, i) => [new THREE.BoxGeometry(.06, .1, 1 / 6).translate(0, 0, (i + .5) / 6), i & 1 ? [.8, .2, .24] : [.98, .98, .98]])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), Math.max(1, arms.length)); bar.castShadow = true; bar.frustumCulled = false; G.add(bar);
+  const bq = new THREE.Quaternion(), be = new THREE.Euler(0, 0, 0, 'YXZ'), bm = new THREE.Matrix4(), bp = new THREE.Vector3(), bs = new THREE.Vector3(); let first = true;
+  G.barriers = (dt, live) => { let ch = first; first = false; arms.forEach((a, i) => { let near = false; for (const o of live.values()) if (o.on && (o.t.l === 'S') === !!a.l || o.on && !a.l && o.w.d < split * tracks[0].step) if (Math.abs(o.w.d - a.d) < 60 || (a.d - o.w.d) * o.dir > 0 && Math.abs(o.w.d - a.d) < 420) { near = true; break; } const t = near ? 1 : 0; if (a.u !== t || ch) { const v = a.u + Math.sign(t - a.u) * Math.min(Math.abs(t - a.u), dt * .32); a.u = v; ch = true; const e = v * v * (3 - 2 * v); bar.setMatrixAt(i, bm.compose(bp.set(a.x, a.y, a.z), bq.setFromEuler(be.set(-(1 - e) * 1.42, a.r, 0)), bs.set(1, 1, a.len))); } }); if (ch) bar.instanceMatrix.needsUpdate = true; };
   // turnouts: long sleepers laid over the painted ones, growing until the two tracks are apart
   { const p = [], ix = [], c = []; for (const [x, z, y, a, w] of world.via.t) { const fx = Math.sin(a), fz = Math.cos(a), h = y * RELIEF + .014, H = w / 2, n = p.length / 3, q = (s, f) => p.push(x + fz * s + fx * f, h, z - fx * s + fz * f); q(-H, -.1); q(H, -.1); q(-H, .1); q(H, .1); ix.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); }
     const o = mk(p, ix, std({ color: 0xcdd3db })); if (o) o.castShadow = false; }
@@ -397,11 +418,11 @@ export function buildRailway(world, tracks, split, names, via, under) {
   instance(new THREE.BoxGeometry(.1, .16, 1), mStrip, lamps, (v, p, q, s) => { p.set(v[0], v[1], v[2]); q.setFromAxisAngle(UP, v[3]); if (v[4]) s.set(2.4, .6, v[4]); }, G, false);
   instance(new THREE.BoxGeometry(.11, 1, .11).translate(0, .5, 0), M.pole, posts, (v, p, q, s) => { p.set(v[0], v[1], v[2]); s.set(1, v[v.length - 1], 1); }, G);
   instance(new THREE.BoxGeometry(.32, .1, 1), mStrip, posts.filter(v => v.length > 4), (v, p, q) => { p.set(v[0], v[1] + 5, v[2]); q.setFromAxisAngle(UP, v[3]); }, G, false);
-  decks(world, G);
+  await breathe(); decks(world, G); await breathe();
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(v => [v[0], v[1] - .1, v[2]]), 3)); G.glow = new THREE.Points(g, M.lampGlow); G.glow.visible = false; G.add(G.glow); }
   M.stone.color.set(0xe9eaec); M.platform.color.set(0xf4f5f6); M.dark.color.set(0xd3d7dc); M.edge.color.set(0xd9dde2); M.pole.color.set(0xb9c0c7);
   G.updateMatrixWorld(true); const bins = new Map(), old = []; G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.userData.deck) return; o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), k = [o.material.uuid, Math.floor(c.x / W), Math.floor(c.z / W), +o.castShadow, +!!o.geometry.attributes.uv, +!!o.geometry.attributes.color].join(); (bins.get(k) || bins.set(k, []).get(k)).push(o); old.push(o); });
-  const all = []; for (const L of bins.values()) { const out = {}; let n = 0; const ix = [], N3 = new THREE.Matrix3(), v = new THREE.Vector3(); for (const a of ['position', 'normal', 'uv', 'color']) if (L[0].geometry.attributes[a]) out[a] = []; for (const o of L) { const A = o.geometry.attributes, c = A.position.count; N3.getNormalMatrix(o.matrixWorld); for (let i = 0; i < c; i++) { v.fromBufferAttribute(A.position, i).applyMatrix4(o.matrixWorld); out.position.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize(); out.normal.push(v.x, v.y, v.z); if (out.uv) out.uv.push(A.uv.getX(i), A.uv.getY(i)); if (out.color) out.color.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); } if (o.geometry.index) for (const i of o.geometry.index.array) ix.push(i + n); else for (let i = 0; i < c; i++) ix.push(i + n); n += c; }
+  const all = []; for (const L of bins.values()) { await breathe(); const out = {}; let n = 0; const ix = [], N3 = new THREE.Matrix3(), v = new THREE.Vector3(); for (const a of ['position', 'normal', 'uv', 'color']) if (L[0].geometry.attributes[a]) out[a] = []; for (const o of L) { const A = o.geometry.attributes, c = A.position.count; N3.getNormalMatrix(o.matrixWorld); for (let i = 0; i < c; i++) { v.fromBufferAttribute(A.position, i).applyMatrix4(o.matrixWorld); out.position.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize(); out.normal.push(v.x, v.y, v.z); if (out.uv) out.uv.push(A.uv.getX(i), A.uv.getY(i)); if (out.color) out.color.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); } if (o.geometry.index) for (const i of o.geometry.index.array) ix.push(i + n); else for (let i = 0; i < c; i++) ix.push(i + n); n += c; }
     const g = new THREE.BufferGeometry(); for (const a in out) g.setAttribute(a, new THREE.Float32BufferAttribute(out[a], a === 'uv' ? 2 : 3)); g.setIndex(ix); const m = new THREE.Mesh(g, L[0].material); m.castShadow = L[0].castShadow; m.receiveShadow = L[0].receiveShadow; all.push(m); }
   for (const o of old) { o.removeFromParent(); o.geometry.dispose(); } G.add(...all);
   G.traverse(o => { o.renderOrder = o.userData.deck ? 0 : 2; });   // after the tint of hidden trains, so masts in front of one are not stained

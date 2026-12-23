@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { startLoader } from './loader.js';
-import { RELIEF, World, Track, buildRailway } from './mundo.js';
+import { RELIEF, World, Track, buildRailway, breathe } from './mundo.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeTrain, setTrainNight, setEnv, setDoors, setDetail } from './trenes.js';
 
@@ -57,12 +57,12 @@ const cam = new THREE.PerspectiveCamera(42, 1, 1, 200000);
 const sun = new THREE.DirectionalLight(0xffe2ba, 3), hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a9078, 1.5);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6; scene.add(sun, sun.target, hemi);
 for (const T of [data.via.B.p, data.via.S.p, ...data.via.x]) for (const p of T) p[2] *= RELIEF;
-const world = new World(scene, data); world.cuttings([data.via.B.p, data.via.S.p]);
+await breathe(); const world = new World(scene, data); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
 const TB = new Track(data.via.B.p, data.via.B.s, data.via.B.len), TS = new Track(data.via.S.p, data.via.S.s, data.via.S.len), tracks = { B: TB, S: TS };
 let split = 0; while (Math.hypot(TB.p[split][0] - TS.p[split][0], TB.p[split][1] - TS.p[split][1]) < 8) split++;
 world.lines = [TB.p, TS.p];
 const UNDER = new Set(['13206', '05455']);      // Ametzola and Basurto Hospital platforms are below street level
-const rails = buildRailway(world, [TB, TS], split, [H.B, H.S].map(L => L.map(s => [s, name(s)])), [data.via.B, data.via.S, data.via.x], UNDER);
+await breathe(); const rails = await buildRailway(world, [TB, TS], split, [H.B, H.S].map(L => L.map(s => [s, name(s)])), [data.via.B, data.via.S, data.via.x], UNDER);
 // side of the train that faces the platform: 1 or -1 along increasing track index, 0 for both
 const doorSide = { B: {}, S: {} }; for (const [l, L] of [['B', H.B], ['S', H.S]]) data.via[l].pl.forEach(([lo, hi], i) => { doorSide[l][L[i]] = UNDER.has(L[i]) ? 0 : lo < -2.2 && hi <= 2.2 ? -1 : 1; });
 const stopD = { B: Object.fromEntries(H.B.map((s, i) => [s, TB.sd[i]])), S: Object.fromEntries(H.S.map((s, i) => [s, TS.sd[i]])) };
@@ -116,7 +116,7 @@ function place(o) {
   { const s = o.t.s[o.w.i], left = (s[2] - o.m) * 60, want = o.w.stop && (left > 5 || o.w.i === o.t.s.length - 1) ? 1 : 0; o.door = clamp((o.door || 0) + Math.sign(want - (o.door || 0)) * dtF * .75, 0, 1); const k = doorSide[o.t.l][s[0]]; setDoors(o.g, o.door * o.door * (3 - 2 * o.door), k === 0 ? 0 : (k ?? 1) * dir); }
   o.pos.copy(A); o.yaw = Math.atan2(B.x - A.x, B.z - A.z);
 }
-let dtF = 0, sel = null, mode = 'free';                 // free | follow | cab | cine
+let dtF = 0, sel = null, mode = 'free';                 // free | follow | both | cab
 function syncTrains(c) {
   const seen = new Set();
   for (const [t, m, id] of running(c)) {
@@ -140,10 +140,13 @@ const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)]
 }).sort((a, b) => a.rank - b.rank), byMe = () => [...stations].sort((a, b) => (b.s === me) - (a.s === me));
 const scr = new THREE.Vector3();
 function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr.z < 1 && Math.abs(scr.x) < 1.1 && Math.abs(scr.y) < 1.1 ? [(scr.x + 1) / 2 * innerWidth, (1 - scr.y) / 2 * innerHeight] : null; }
+// moving (turned to where it heads), standing at a platform, no live signal
+const STATE = { go: ['M12 19V5M6 11l6-6 6 6', 'En marcha'], stop: ['M8.5 6v12M15.5 6v12', 'Parado'], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', 'Sin señal'] };
 function tipOf(o) {
-  if (o.id !== sel) return; if (!o.tip.firstChild) { o.tip.innerHTML = '<span></span><i class="go"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i>'; }
+  if (o.id !== sel) return; if (!o.tip.firstChild) { o.tip.innerHTML = '<span></span><i class="dirc"><svg viewBox="0 0 24 24"><path/></svg></i>'; }
   const w = short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]); if (o.tk !== w) { o.tk = w; o.tip.firstChild.textContent = w; o.tw = 58 + w.length * 8; }
-  o.tip.lastChild.firstChild.style.transform = `rotate(${o.head + Math.PI / 2}rad)`;
+  const g = o.w.stop ? 'stop' : o.mute ? 'mute' : 'go'; if (o.tg !== g) { o.tg = g; o.tip.querySelector('path').setAttribute('d', STATE[g][0]); o.tip.lastChild.setAttribute('aria-label', STATE[g][1]); }
+  o.tip.lastChild.firstChild.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
 }
 function pins() {
   const inTun = mode === 'cab' && live.get(sel)?.tun; const used = [mobile.matches ? [innerWidth / 2, 28, innerWidth, 40] : [205, 32, 370, 40]], hit = (x, y, w, h) => used.some(r => Math.abs(r[0] - x) < (r[2] + w) / 2 && Math.abs(r[1] - y) < (r[3] + h) / 2);
@@ -161,10 +164,11 @@ function pins() {
     if (o.id === sel) { tipOf(o); used.push([q[0], q[1] - 26, o.tw || 120, 50]); }
   }
   const so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null;
+  const track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [];
   for (const s of byMe()) {
     if (nextS && s.s !== nextS) { s.b.classList.add('off'); continue; }
     const far = s.p.distanceTo(cam.position), q = !inTun && far < (s.s === me ? 2e5 : [150000, 26000, 15000, 8000][s.rank]) && project(s.p, 9), w = s.b.w ||= (s.s === me ? 40 : 24) + name(s.s).length * 7.8;
-    if (!q || s.s !== me && hit(q[0], q[1] - 18, w, 38)) { s.b.classList.add('off'); continue; }
+    if (!q || s.s !== me && !pn.includes(s.s) && hit(q[0], q[1] - 18, w, 38)) { s.b.classList.add('off'); continue; }
     s.b.classList.remove('off'); s.b.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 18, w, 38]);
   }
 }
@@ -175,7 +179,8 @@ const offset = (dist, polar, yaw) => new THREE.Vector3(Math.sin(polar) * Math.si
 const yawNow = () => Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z);
 function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
   if (typeof p === 'object' && p.isVector3) mode === 'free' || setMode('free');
-  tween = { t0: performance.now(), ms: calm ? 1 : ms, p0: cam.position.clone(), q0: ctl.target.clone(), get: typeof p === 'function' ? p : () => p, off: offset(dist, polar, yaw), hop: ctl.target.distanceTo(typeof p === 'function' ? p() : p) * .18 };
+  const g = typeof p === 'function' ? p : () => p, a = new THREE.Vector3().subVectors(cam.position, ctl.target), d = Math.max(1, a.length()), y0 = Math.atan2(a.x, a.z);
+  tween = { t0: performance.now(), ms: calm ? 1 : ms, q0: ctl.target.clone(), get: g, d0: d, d1: dist, p0: Math.acos(clamp(a.y / d, -1, 1)), p1: polar, y0, y1: y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)), up: Math.min(1.1, Math.max(0, Math.log(Math.max(1, ctl.target.distanceTo(g()) / Math.max(d, dist))) * .8)) };
 }
 let lookV = 'side';
 function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 96000; ctl.mouseButtons.LEFT = f ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
@@ -198,13 +203,13 @@ function both(o, S) {                          // framing that holds train and s
   for (let k = 0; k < 6; k++) { eye.position.copy(q.p).add(offset(q.d, q.pol, q.yaw)); eye.lookAt(q.p); eye.updateMatrixWorld(); const [cx, cy] = at(q.p.x, q.p.y, q.p.z); let r = .02; for (const v of pts) { const [X, Y] = at(...v); r = Math.max(r, X > cx ? (X - cx) / Math.max(20, x1 - cx) : (cx - X) / Math.max(20, cx - x0), Y > cy ? (Y - cy) / Math.max(20, y1 - cy) : (cy - Y) / Math.max(20, cy - y0)); } q.d = clamp(q.d * clamp(r, .5, 2), 95, 60000); }
   return q;
 }
-function look(v) {                             // both | side | top | cab | cine
+function look(v) {                             // both | side | top | cab
   const o = live.get(sel); if (!o?.on) return; lookV = v; tween = null; introAt = 0;
   if (v === 'both') { const S = anchor(o); if (!S) return look('side'); setMode('both'); last.copy(o.pos); const q = both(o, S); fly(() => both(o, S).p, q.d, q.pol, q.yaw, 2200); return; }
   if (v === 'cab') { setMode('cab'); if (mobile.matches) setH(1); return; }
   if (mobile.matches && mode === 'cab') { setMode('follow'); setH(1); }
-  setMode(v === 'cine' ? 'cine' : 'follow'); last.copy(o.pos); const far = cam.position.distanceTo(o.pos) > 1500;
-  if (v === 'top') fly(() => o.pos, near(380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(v === 'cine' ? 74 : 122), v === 'cine' ? 1.22 : 1.04, o.yaw + (v === 'cine' ? .42 : tall() ? .4 : .62), far ? 3000 : 1900);
+  setMode('follow'); last.copy(o.pos); const far = cam.position.distanceTo(o.pos) > 1500;
+  if (v === 'top') fly(() => o.pos, near(380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
 }
 const dist0 = () => cam.position.distanceTo(ctl.target);
 function camera(dt) {
@@ -212,14 +217,15 @@ function camera(dt) {
   if (mode === 'cab' && o?.on) {
     const T = tracks[o.t.l], d = o.w.d + o.dir * (o.g.userData.len + 1.1); T.at(d, A); T.at(d + 26 * o.dir, B); cam.position.set(A.x, A.y + 3.05, A.z); cam.lookAt(B.x, B.y + 2.5, B.z); ctl.target.copy(B); return;
   }
-  if ((mode === 'follow' || mode === 'cine') && o?.on && !tween) { V.subVectors(o.pos, last); ctl.target.add(V); cam.position.add(V); }
+  if (mode === 'follow' && o?.on && !tween) { V.subVectors(o.pos, last); ctl.target.add(V); cam.position.add(V); }
   if (o?.on) last.copy(o.pos);
   if (tween) {
-    const u = Math.min(1, (performance.now() - tween.t0) / tween.ms), e = u < .5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2, q = tween.get();
-    ctl.target.lerpVectors(tween.q0, q, e); V.copy(q).add(tween.off); cam.position.lerpVectors(tween.p0, V, e); cam.position.y += Math.sin(e * Math.PI) * tween.hop; if (u === 1) tween = null;
+    const u = Math.min(1, (performance.now() - tween.t0) / tween.ms), e = u * u * u * (u * (u * 6 - 15) + 10), w = tween, d = Math.exp(lerp(Math.log(w.d0), Math.log(w.d1), e) + w.up * Math.sin(e * Math.PI));
+    // the aim closes in at the pace of the zoom, so the target drifts evenly across the screen
+    const k = u === 1 ? 1 : w.d1 < w.d0 ? 1 - (1 - e) * Math.min(1, d / w.d0) : e * Math.min(1, d / w.d1); ctl.target.lerpVectors(w.q0, w.get(), k); cam.position.copy(ctl.target).add(offset(d, lerp(w.p0, w.p1, e), lerp(w.y0, w.y1, e))); if (u === 1) tween = null;
   } else if (mode === 'both' && o?.on) {
     const S = anchor(o); if (!S) setMode('follow'); else { const q = both(o, S), k = 1 - Math.exp(-dt * 1.6); V.subVectors(cam.position, ctl.target); const l = V.length(), pol = Math.acos(clamp(V.y / l, -1, 1)), y = Math.atan2(V.x, V.z), dy = Math.atan2(Math.sin(q.yaw - y), Math.cos(q.yaw - y)); ctl.target.lerp(q.p, k); cam.position.copy(ctl.target).add(offset(l * (q.d / l) ** k, pol + (q.pol - pol) * k, y + dy * k)); }
-  } else if (mode === 'cine') { V.subVectors(cam.position, ctl.target); V.applyAxisAngle(A.set(0, 1, 0), dt * .13); V.y = V.length() * (.3 + .17 * Math.sin(performance.now() / 5200)); V.setLength(near(62 + 14 * Math.sin(performance.now() / 7300))); cam.position.copy(ctl.target).add(V); }
+  }
   if (mode === 'free' && !tween) { if (world.zone(ctl.target.x, ctl.target.z) > .3) okT.copy(ctl.target); else { V.subVectors(okT, ctl.target); V.y = 0; ctl.target.add(V); cam.position.add(V); } const g = world.h(ctl.target.x, ctl.target.z); ctl.target.y += (g - ctl.target.y) * .1;  }
   if (!tween && digR > 5 && (mode === 'follow' || mode === 'both')) { V.subVectors(cam.position, ctl.target); const l = V.length(), p = Math.acos(clamp(V.y / l, -1, 1)); if (p > .66) cam.position.copy(ctl.target).add(offset(l, p - (p - .66) * Math.min(1, dt * 2), Math.atan2(V.x, V.z))); }
   if (!tween) ctl.update();
@@ -237,7 +243,7 @@ function show(t) {
 }
 function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; $('detail').style.display = detail ? 'contents' : 'none'; $('detail').hidden = !detail; sheet.classList.toggle('wide', !detail && tab === 'full'); if (mobile.matches && (detail || tab !== 'full')) setH(1); if (!detail) fresh($('p-' + tab)); }
 let introAt = 0;                                 // when the opening view hands over to the close one
-function select(id, v) { const o = live.get(id); still = null; sel = id; view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 3300); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
+function select(id, v) { const o = live.get(id); still = null; sel = id; view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
 function deselect() { sel = still = null; if (mode !== 'free') setMode('free'); view(false); draw(); }
 const badge = t => { const b = el('span', 'bd'); b.append(t.badge); return b; };
 const eta = m => m < .7 ? 'ahora' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
@@ -278,7 +284,7 @@ function board(c) {
     const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? 'En la vía' : 'Llegando'; else if (x.in < 60) big.replaceChildren(String(Math.round(x.in)), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(x.in / 60)), el('small', '', 'h '), String(Math.round(x.in % 60)).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
     e.q('.w').textContent = !live1 ? `Sale a las ${hm(x.t.s[0][2])}` : left <= 0 ? (o.w.stop ? 'Parado en tu estación' : 'Entrando en la estación') : o.mute ? 'Sin señal, va según horario' : `A ${left === 1 ? '1 parada' : left + ' paradas'} · ${name(x.t.s[o.w.i][0]).replace(' Zorrozgoiti', '').replace(' Hospital', '')}`;
-    const u = live1 ? clamp(1 - x.in / SPAN, 0, 1) : 0; e.t.style.left = u * 100 + '%'; e.t.hidden = !live1 || x.in > SPAN; e.q('.way u').style.transform = `scaleX(${u})`; e.q('.way').hidden = x.i === 0; for (const [p, d] of e.dots) d.classList.toggle('ok', p <= u + .004);
+    const u = live1 ? clamp(1 - x.in / SPAN, 0, 1) : 0; e.t.style.left = `calc(${u * 100}% - ${u * 7}px)`; e.t.hidden = !live1 || x.in > SPAN; e.q('.way u').style.width = u * 100 + '%'; e.q('.way').hidden = x.i === 0; for (const [p, d] of e.dots) d.classList.toggle('ok', p <= u + .004);
     // what comes after, with the cancelled ones struck out where they would have been
     const th = e.q('.then'), A = A0.filter(y => y !== x && y.tomorrow === x.tomorrow && (!y.gone || y.in < 240)).slice(0, 4), T1 = A.some(y => !y.gone) ? null : D.slice(1).find(y => y.tomorrow), k2 = A.map(y => y.at + '/' + y.gone + Math.round(y.late)) + '|' + T1?.at + x.tomorrow;
     if (th.dataset.k !== k2) { th.dataset.k = k2; const it = y => y.gone ? (() => { const g = el('span', 'cx'); g.append(el('s', '', hm(y.at)), cancelTag()); return g; })() : el('b', y.late > .9 ? 'late' : '', hm(y.at + Math.max(0, Math.round(y.late)))); th.replaceChildren(...A.filter(y => y.gone).map(it), ...(A.some(y => !y.gone) ? [el('span', '', 'Después'), ...A.filter(y => !y.gone).slice(0, 3).map(it)] : T1 ? [el('span', '', 'Último de hoy. Mañana'), el('b', '', hm(T1.at))] : [])); }
@@ -291,7 +297,7 @@ function draw() {
   if (tab === 'here' || !nextIds.size) board(c);
   if (tab === 'run') {
     const L = [...live.values()].sort((a, b) => a.t.l === b.t.l ? a.m - b.m : a.t.l < b.t.l ? -1 : 1), f = document.createDocumentFragment();
-    for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); i.style.transform = `scaleX(${clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1)})`; kn.style.left = i.style.transform.slice(7, -1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); }
+    for (const o of L) { const s = o.t.s, r = row(o.t, o.t.dest, status(o), eta(Math.max(0, s.at(-1)[1] - o.m)), o.gps || o.mute ? tagOf(o) : `llega ${hm(s.at(-1)[1])}`, () => select(o.id)), p = el('span', 'prog'), i = el('i'), kn = el('b'); kn.style.left = i.style.width = clamp((o.m - s[0][2]) / (s.at(-1)[1] - s[0][2]), 0, 1) * 100 + '%'; p.append(i, kn); r.append(p); f.append(r); }
     if (!L.length) { const n = nextTrain(c); f.append(el('p', 'empty', n ? `No hay trenes circulando. El primero sale ${n[1]} a las ${hm(n[0].s[0][2])} de ${n[0].orig}.` : 'No hay trenes circulando en este momento.')); }
     const X = trainsOn(c.day).filter(t => gone.has(t.n) && t.s.at(-1)[1] > c.min).sort((a, b) => a.s[0][2] - b.s[0][2]);
     if (X.length) { f.append(el('h3', '', X.length > 1 ? 'Cancelados hoy' : 'Cancelado hoy')); for (const t of X) { const r = row(t, t.dest, `${t.orig}, ${hm(t.s[0][2])}`, '', cancelTag(), () => open(t, c.day)); r.classList.add('gone'); f.append(r); } }
@@ -321,21 +327,21 @@ function drawTable(c) {
 }
 function drawDetail() {
   const o = live.get(sel), t = o?.t || still?.[0]; if (!t) return; sheet.style.setProperty('--k', t.color);
-  $('dbd').textContent = t.badge; $('dt').textContent = t.dest; $('views').hidden = !o?.on;
+  $('dbd').textContent = t.badge; $('dt').textContent = t.dest;
   const off = !o && isGone(t, still?.[1]), tg = $('dtag'); $('detail').classList.toggle('off', off); tg.replaceChildren(); { const g = off ? cancelTag() : o ? tagOf(o) : ''; if (g) tg.append(g); }
   $('state').hidden = !!o?.on; if (!o?.on) $('state').textContent = o ? status(o) : off ? 'Hoy no circula' : dayLabel(still[1]);
-  $('tele').hidden = $('sub').hidden = !o?.on; if (!o?.on) subTab(0);
+  $('tele').hidden = $('sub').hidden = !o?.on; if (!o?.on) subTab(0); $('cams').classList.toggle('no', !o?.on);
   if (o?.on) {
     const S0 = t.s, w = o.w, stop = w.stop, n = stop ? S0[w.i] : S0[w.i + 1], m = Math.abs(w.d1 - w.d), in1 = stop ? Math.max(0, n[2] - o.m) : n[1] - o.m, end = w.i === S0.length - 1, f = stop ? 1 : clamp((o.m - S0[w.i][2]) / Math.max(.3, n[1] - S0[w.i][2]), 0, 1), via = o.gps && (stop ? o.info?.via : o.info?.nextVia)?.match(/^\d+/)?.[0];
     $('tl').textContent = stop ? end ? 'Final de trayecto' : 'Parado en' : 'Próxima parada'; $('tn').textContent = name(n[0]);
     $('tm').replaceChildren(...(stop ? end ? [] : o.m < S0[0][2] ? [hm(S0[0][2])] : [el('small', '', 'sale '), in1 < .5 ? 'ahora' : `${Math.ceil(in1)}`, el('small', '', in1 < .5 ? '' : 'min')] : in1 < .6 ? ['Llegando'] : [String(Math.round(in1)), el('small', '', 'min')])); $('tm').classList.toggle('go', !stop && in1 < .6);
-    $('tw').hidden = stop; $('tw').firstChild.style.transform = `scaleX(${f})`; $('tw').lastChild.style.left = f * 100 + '%'; $('te').hidden = stop; $('te').firstChild.textContent = `Desde ${short(S0[w.i][0])}`; $('te').lastChild.textContent = m > 950 ? `a ${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km` : `a ${Math.round(m / 10) * 10} m`;
-    const F = [['Velocidad', stop ? 'Parado' : `Unos ${Math.round(w.v)} km/h`], ['Retraso', o.gps ? o.rep >= 1 ? `${o.rep} min` : 'Ninguno' : 'Sin señal'], ...(via ? [[stop ? 'Está en' : 'Entrará por', `Vía ${via}`]] : []), ['Sale de', `${short(S0[0][0])}, ${hm(S0[0][2])}`], ['Llega a', `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.max(0, Math.round(o.late)) : 0))}`], ['Tren', t.n], ['Modelo', t.l === 'B' ? 'Serie 3600, eléctrico' : 'Serie 2400, diésel']];
+    $('tw').hidden = stop; $('tw').firstChild.style.width = f * 100 + '%'; $('tw').lastChild.style.left = `calc(${f * 100}% - ${f * 7}px)`; $('te').hidden = true; $('te').firstChild.textContent = `Desde ${short(S0[w.i][0])}`; $('te').lastChild.textContent = m > 950 ? `a ${(m / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km` : `a ${Math.round(m / 10) * 10} m`;
+    const F = [['Retraso', o.gps ? o.rep >= 1 ? `${o.rep} min` : 'Ninguno' : 'Sin señal'], ['Velocidad', stop ? 'Parado' : `Unos ${Math.round(w.v)} km/h`], ...(via ? [[stop ? 'Está en' : 'Entrará por', `Vía ${via}`]] : []), ['Sale de', `${short(S0[0][0])}, ${hm(S0[0][2])}`], ['Llega a', `${short(S0.at(-1)[0])}, ${hm(S0.at(-1)[1] + (o.gps ? Math.max(0, Math.round(o.late)) : 0))}`], ['Tren', t.n], ['Modelo', t.l === 'B' ? 'Serie 3600, eléctrico' : 'Serie 2400, diésel']];
     const k = JSON.stringify(F); if ($('tf').dataset.k !== k) { $('tf').dataset.k = k; $('tf').replaceChildren(...F.map(([a, b]) => { const e = el('div'); e.append(el('span', '', a), el('b', '', b)); return e; })); }
   }
   const dl = o?.gps && o.rep >= 1 ? Math.round(o.late) : 0;
   const s = t.s, i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
-  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', q[0] === me && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', o && i >= i0 && m > .5 ? eta(m) : ''), el('span', dl && i >= i0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? dl : 0)))); return l; }));
+  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', q[0] === me && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', dl && i >= i0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? dl : 0)))); return l; }));
 }
 const opts = (e, L, v) => { e.replaceChildren(...L.map(([k, n]) => { const o = el('option', '', n); o.value = k; return o; })); if (v != null) e.value = v; };
 const allS = [...new Set([...H.B, ...H.S])].map(s => [s, name(s)]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
@@ -390,11 +396,11 @@ for (const k of ['from', 'to']) $(k).onchange = () => { store.set(k, $(k).value)
 $('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw;
 $('swap').onclick = () => { const a = $('from').value, s = $('swap'); $('from').value = $('to').value; $('to').value = a; store.set('from', $('from').value); store.set('to', a); s.classList.remove('t'); void s.offsetWidth; s.classList.add('t'); fresh($('p-dep')); draw(); };
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { show(b.dataset.t); if (b.dataset.t === 'here') goMe(); });
-const subTab = i => { [...$('sub').children].forEach((b, k) => b.setAttribute('aria-selected', k === i)); $('stops').hidden = i === 1; $('tf').hidden = i === 0; }; [...$('sub').children].forEach((b, k) => { b.onclick = () => subTab(k); }); subTab(0);
+const subTab = i => { [...$('sub').children].forEach((b, k) => b.setAttribute('aria-selected', k === i)); $('sub').style.setProperty('--i', i); $('stops').hidden = i !== 0; $('cams').hidden = i !== 1; $('tf').hidden = i !== 2; }; [...$('sub').children].forEach((b, k) => { b.onclick = () => subTab(k); }); subTab(0);
 $('back').onclick = () => { const p = live.get(sel)?.pos.clone(); deselect(); if (tab === 'here') goMe(); else if (p) fly(p, near(800), .95); };
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => look(b.dataset.v));
 // phone sheet: three heights, draggable
-let hs = 1; const hOf = i => [112, mode === 'cab' ? 186 : clamp(innerHeight * (sel || still ? .44 : .54), 300, 480), innerHeight * .88][i]; function setH(i) { hs = i; sheet.style.setProperty('--sh-h', hOf(i) + 'px'); } setH(1);
+let hs = 1; const hOf = i => [112, mode === 'cab' ? 232 : clamp(innerHeight * (sel || still ? .44 : .54), 300, 480), innerHeight * .88][i]; function setH(i) { hs = i; sheet.style.setProperty('--sh-h', hOf(i) + 'px'); } setH(1);
 { let y0 = null, h0, mv; const g = $('grab'); g.onpointerdown = e => { y0 = e.clientY; h0 = sheet.offsetHeight; mv = false; g.setPointerCapture(e.pointerId); sheet.classList.add('drag'); };
   g.onpointermove = e => { if (y0 == null) return; if (Math.abs(e.clientY - y0) > 5) mv = true; sheet.style.setProperty('--sh-h', clamp(h0 + y0 - e.clientY, 90, innerHeight * .92) + 'px'); };
   g.onpointerup = g.onpointercancel = () => { if (y0 == null) return; y0 = null; sheet.classList.remove('drag'); const h = sheet.offsetHeight; setH(mv ? [0, 1, 2].sort((a, b) => Math.abs(hOf(a) - h) - Math.abs(hOf(b) - h))[0] : hs === 1 ? 0 : 1); };
@@ -405,8 +411,8 @@ let installer = null; addEventListener('beforeinstallprompt', e => { e.preventDe
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('inst').hidden = true;
 $('install').onclick = async () => { if (installer) { installer.prompt(); const r = await installer.userChoice; if (r.outcome === 'accepted') $('inst').hidden = true; installer = null; } else $('insth').textContent = /iphone|ipad/i.test(navigator.userAgent) ? 'En Safari, toca Compartir y después Añadir a pantalla de inicio.' : 'Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio.'; };
 $('info').onclick = () => $('dlg').showModal(); $('ok').onclick = () => $('dlg').close();
-canvas.addEventListener('pointerdown', () => { tween = null; introAt = 0; if (mode === 'cine' || mode === 'both') { lookV = 'side'; setMode('follow'); } });
-canvas.addEventListener('wheel', () => { tween = null; introAt = 0; if (mode === 'cine' || mode === 'both') { lookV = 'side'; setMode('follow'); } }, { passive: true });
+canvas.addEventListener('pointerdown', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } });
+canvas.addEventListener('wheel', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } }, { passive: true });
 addEventListener('keydown', e => { if (e.key === 'Escape' && (sel || still) && !$('dlg').open) $('back').click(); });
 
 // ---------- live GPS (only where the page can reach a feed, see README of the self-hosted build)
@@ -437,7 +443,7 @@ function sinceTxt(iso) { if (!iso) return ''; const d = new Date(iso), n = new D
 function drawNotes() {
   const n = $('notes'), k = JSON.stringify(notes) + me; if (n.dataset.k === k) return; n.dataset.k = k;
   const L = notes.map(x => typeof x === 'string' ? { kind: 'info', text: x } : x), mine = x => !x.station || x.station === name(me), rank = x => ORDER.indexOf(x.kind) + (mine(x) ? 0 : 10); L.sort((a, b) => rank(a) - rank(b));
-  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); if (x.since) b.append(el('small', '', sinceTxt(x.since))); a.append(h, b); return a; };
+  const item = x => { const a = el('article', 'note ' + x.kind), h = el('div', 'nh'); h.innerHTML = icon(x.kind === 'access' ? 'lift' : x.kind === 'info' ? 'info' : 'alert'); const b = el('div'); b.append(el('strong', '', x.station ? `${KIND[x.kind]} en ${x.station}` : KIND[x.kind] || 'Aviso'), el('p', '', x.text.replace(/(\d)-(\d)/g, '$1\u2060-\u2060$2'))); { const m = el('small'), more = x.text.length > 84; m.append([sinceTxt(x.since), more && 'Ver más'].filter(Boolean).join(' · ')); if (m.textContent) b.append(m); if (more) { a.classList.add('fold'); a.tabIndex = 0; a.role = 'button'; a.ariaExpanded = 'false'; a.onclick = () => { const o = a.classList.toggle('open'); a.ariaExpanded = o; m.textContent = [sinceTxt(x.since), o ? 'Ver menos' : 'Ver más'].filter(Boolean).join(' · '); }; a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } }; } } a.append(h, b); return a; };
   const now = L.filter(mine), later = L.filter(x => !mine(x)), out = now.map(item);
   if (later.length) { const d = el('details', 'more-n'), s = el('summary'); s.append(later.length === 1 ? `Otro aviso: ${later[0].station}` : `${later.length} avisos en otras estaciones`); s.insertAdjacentHTML('beforeend', icon('down')); d.append(s, ...later.map(item)); out.push(d); }
   n.hidden = !L.length; n.replaceChildren(...out);
@@ -481,6 +487,7 @@ function frame(t) {
   if (head.intensity) { const T = tracks[o.t.l]; T.at(o.w.d + o.dir * (o.g.userData.len + 1), A); T.at(o.w.d + o.dir * 90, B); head.position.set(A.x, A.y + 3.2, A.z); head.target.position.copy(B); }
   rails.visible = dist < 14000;
   world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1300 && !(tween && dist > 700)); sparks(); if (perf(t)) resize();
+  if (rails.visible) rails.barriers(dt, live);
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
   world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9);
   if (idle ? odd % 4 === 0 : odd % 2 === 0) renderer.shadowMap.needsUpdate = true;
@@ -492,7 +499,7 @@ function frame(t) {
   }
 }
 // first pass: whole world at low detail before the curtain lifts
-const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 26); step(5 / 7 + 2 / 7 * (1 - left / world.tiles.length)); await nextFrame(); }
+const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); step(5 / 7 + 2 / 7 * (1 - left / world.tiles.length)); await nextFrame(); }
 setMode('free'); view(false); syncTrains(clock()); setMe(me, false, false); show('here'); if (FEED) poll(); intro.leave(); step(1); say('Salimos'); if (!calm) await new Promise(r => setTimeout(r, 650)); $('load').classList.add('cover'); await new Promise(r => setTimeout(r, calm ? 0 : 420)); intro.stop(); removeEventListener('resize', onSize); resize(); prev = performance.now(); renderer.setAnimationLoop(frame);
 setTimeout(() => { $('load').classList.add('bye'); document.body.classList.remove('loading'); }, calm ? 0 : 120); setTimeout(() => $('load').remove(), 1500); overview(calm ? 1 : 2400);
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); setTimeout(() => { if (!chosen) pick(); else if (!touched) goMe(3600); }, calm ? 0 : 2900);
