@@ -1,5 +1,7 @@
 // Terrain, buildings, forest and railway. World axes: x east, y up, z south (metres).
 import * as THREE from 'three';
+// road widths: track, service, street, road, main road, one carriageway of a motorway, slip road
+const RW = [1.6, 3.4, 5.6, 7, 8.4, 9.4, 5.8];
 
 export const W = 2048;
 export const RELIEF = 1.5;                       // heights are drawn taller than they are, so the valleys read from far away
@@ -93,12 +95,15 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     this.grade = {}; for (const p of [...tracks, ...this.via.x]) for (const q of p) if (!q[3]) for (const i of new Set([Math.floor((q[0] - 26) / W), Math.floor((q[0] + 26) / W)])) for (const j of new Set([Math.floor((q[1] - 26) / W), Math.floor((q[1] + 26) / W)])) (this.grade[i + ',' + j] ||= []).push(q);
   }
   h(x, z) { return this.h0(x, z) + this.lift(x, z) - this.carve(x, z); }
-  // height of the road surface: over bridges and level crossings, down underpasses, never into a river bed
-  roadY(x, z) {
-    let y = null, b = 1e9; const i = Math.floor(x / 16), j = Math.floor(z / 16); for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of this.decks?.[(i + a) + ',' + (j + c)] || []) { const e = Math.hypot(q[0] - x, q[1] - z); if (e < q[3] && e < b) { b = e; y = q[2]; } } if (y != null) return y;
-    for (const [X, Z, end, top, fx, fz] of this.ramps || []) { const u = (x - X) * fx + (z - Z) * fz, o = Math.abs((x - X) * fz - (z - Z) * fx); if (Math.abs(u) < end && o < 7) return Math.max(top(u), this.h(x, z)); }
-    const c = this.carve(x, z), h = this.h(x, z); if (c < .15) return h; for (const q of this.via.c) for (let n = 1; n < q.length; n += 2) if (Math.abs(q[n] - x) < 18 && Math.abs(q[n + 1] - z) < 18) return h; return h + c;
+  // every road level at a point, heading along dx, dz: [height, misfit, in a tunnel]. The ground is always one of them
+  levels(x, z, dx = 0, dz = 0) {
+    const i = Math.floor(x / 16), j = Math.floor(z / 16), c = this.carve(x, z), h = this.h(x, z), o = []; let g = h, near = 0;
+    if (c >= .15) { g = h + c; for (const q of this.via.c) for (let n = 1; n < q.length; n += 2) if (Math.abs(q[n] - x) < 18 && Math.abs(q[n + 1] - z) < 18) g = h; }
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of this.decks?.[(i + a) + ',' + (j + b)] || []) { const e = Math.hypot(q[0] - x, q[1] - z); if (e > q[3] + 2.5 || (dx || dz) && Math.abs(q[4] * dx + q[5] * dz) < .8) continue; const s = o.find(v => Math.abs(v[0] - q[2]) < .8); if (!s) o.push([q[2], e, q[6] === 2]); else if (e < s[1]) { s[0] = q[2]; s[1] = e; s[2] = q[6] === 2; } if (e < 4) near = 6; }
+    for (const [X, Z, end, top, fx, fz] of this.ramps || []) { const u = (x - X) * fx + (z - Z) * fz, w = Math.abs((x - X) * fz - (z - Z) * fx); if (Math.abs(u) < end && w < 7) g = Math.max(top(u), h); }
+    o.push([g, near, false]); return o;
   }
+  roadY(x, z, dx, dz) { return this.levels(x, z, dx, dz).reduce((a, b) => b[1] < a[1] ? b : a)[0]; }
   // earthworks: near the line the ground meets the foot of the ballast, and eases back to the real relief further out
   lift(x, z) {
     const i = Math.floor(x / W), j = Math.floor(z / W), k = i + ',' + j; if (!this.fine[k]) return 0; const m = (this.up ||= {})[k] ??= this.liftGrid(i, j, k); if (!m) return 0;
@@ -198,12 +203,13 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     for (const q of m.v || []) line(q, q[0] > 1 ? 11 : 3, P.water);
     // water is marked in the alpha channel so the shader can animate it
     g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of m.v || []) line(q, q[0] > 1 ? 11 : 3, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over';
-    const RW = [1.6, 4, 6.5, 9, 11, 17], min = 1.1 / s;
+    const min = 1.1 / s;
     const rs = (m.r || []).filter(q => P.plain ? q[0] > (res > 3000 ? -1 : res > 600 ? 0 : 2) : q[0] || res > 600).sort((a, b) => a[0] - b[0]);
-    if (res > 600) for (const q of rs) if (q[0] > (P.plain ? 0 : 1)) line(q, RW[q[0]] + 1.1, P.casing);
+    if (res > 600) for (const q of rs) if (q[0] > (P.plain ? 0 : 1)) line(q, RW[q[0]] + .9, P.casing);
     for (const q of rs) if (q[0] > 1 || res > 400) line(q, Math.max(RW[q[0]], q[0] > 2 ? min : 0), q[0] === 0 ? P.path : q[0] < 5 ? P.road : P.big);
-    if (res > 1000) for (const q of rs) if (q[0] > 1) { const l = len(q), m = q[0] > 3 ? 16 : 9, w = q[0] > 4 ? .5 : .32; if (l < m * 2 + 26) continue; g.strokeStyle = P.dash; g.lineWidth = w; g.lineCap = 'butt';
-      const u = l - m * 2, k = Math.max(1, Math.round(u / 13)), a = u / k; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .42, a * .58]).flat(), 0, m * 2]); trace(q); g.stroke(); if (q[0] > 4) { g.setLineDash([]); g.globalAlpha = .55; line(q, RW[5] - 1.6, P.dash); line(q, RW[5] - 2.2, P.big); g.globalAlpha = 1; g.strokeStyle = P.dash; g.lineWidth = w; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .42, a * .58]).flat(), 0, m * 2]); trace(q); g.stroke(); } g.setLineDash([]); g.lineCap = 'round'; }
+    // markings: edge lines and a lane line on motorways, a centre line on two-way roads, none on streets and slip roads
+    if (res > 1000) for (const q of rs) if (q[0] > 2 && q[0] < 6) { const l = len(q), m = 12, w = .3, big = q[0] === 5; if (big) { g.lineCap = 'butt'; line(q, RW[5] - 1.2, P.dash); line(q, RW[5] - 1.7, P.big); g.lineCap = 'round'; } if (l < m * 2 + 20) continue; g.strokeStyle = P.dash; g.lineWidth = w; g.lineCap = 'butt';
+      const u = l - m * 2, k = Math.max(1, Math.round(u / 12)), a = u / k; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .38, a * .62]).flat(), 0, m * 2]); trace(q); g.stroke(); g.setLineDash([]); g.lineCap = 'round'; }
     if (res >= 512) { const big = (m.v || []).filter(q => q[0] > 1); poly(m.w, P.water); for (const q of big) line(q, 11, P.water); g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of big) line(q, 11, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over'; }
   }
   ground(t, lvl) {
@@ -323,30 +329,38 @@ export function mergeColored(L) {                // [geometry, [r,g,b]] pairs in
 }
 const boxG = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
-// road bridges over the rivers and flyovers over the line
-function decks(world, G) {
-  const M = world.mats, top = { p: [], i: [] }, bod = { p: [], i: [] };
-  const H = world.decks = {}, mark = (x, z, y, w) => { (H[Math.floor(x / 16) + ',' + Math.floor(z / 16)] ||= []).push([x, z, y, w / 2 + 2]); };
-  const run = (pts, w, y, low) => {                // ribbon with parapets; `low` gives the bottom of its sides
-    let a = -1, b = -1, d = 0; const D = pts.map((v, i) => i ? d += Math.hypot(v[0] - pts[i - 1][0], v[1] - pts[i - 1][1]) : 0), ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-    for (let k = 0; k < pts.length - 1; k++) for (let e = 0; e < 1; e += .25) mark(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * e, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * e, y[k] + (y[k + 1] - y[k]) * e, w);
-    pts.forEach(([x, z], k) => {
-      const m = pts[Math.max(0, k - 1)], n = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(n[0] - m[0], n[1] - m[1]) || 1, sx = -(n[1] - m[1]) / l * w / 2, sz = (n[0] - m[0]) / l * w / 2, Y = y[k], L = low[k], r = .02 + .6 * ease(Math.min(D[k], d - D[k]) / 9);
-      const o = top.p.length / 3; top.p.push(x - sx, Y, z - sz, x + sx, Y, z + sz); if (a >= 0) top.i.push(a, a + 1, o, a + 1, o + 1, o); a = o;
-      const q = bod.p.length / 3, e = 1 + .45 / w; for (const [f, h] of [[-1, Y], [-1, Y + r], [-e, Y + r], [-e, L], [e, L], [e, Y + r], [1, Y + r], [1, Y]]) bod.p.push(x + sx * f, h, z + sz * f); if (b >= 0) for (let c = 0; c < 7; c++) bod.i.push(b + c, q + c, b + c + 1, b + c + 1, q + c, q + c + 1); b = q;
-    });
-  };
-  const pier = (x, z, y0, y1, r) => { const g = new THREE.CylinderGeometry(r, r, y1 - y0, 10).translate(x, (y0 + y1) / 2, z), o = bod.p.length / 3; bod.p.push(...g.attributes.position.array); for (const i of g.index.array) bod.i.push(i + o); };
-  const pairs = (q, a) => { const o = []; for (let i = a; i < q.length; i += 2) o.push([q[i], q[i + 1]]); return o; };
-  for (const q of world.via.r) {
-    const p = pairs(q, 1), n = p.length - 1, a = world.h(...p[0]) + world.carve(...p[0]) + .08, b = world.h(...p[n]) + world.carve(...p[n]) + .08, y = p.map((_, i) => a + (b - a) * i / n + Math.sin(i / n * Math.PI) * .75); run(p, q[0], y, y.map(v => v - .9)); if (n > 4) for (let i = 3; i < n - 1; i += 4) pier(...p[i], world.h(...p[i]) - 1, y[i] - .5, .7);
+// everything a road does off the ground: ramps on walls, bridges with parapets and piers, tunnels
+async function decks(world, G) {
+  const H = world.decks = {}, cells = {}, col = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, C = { road: col('#ffffff'), line: col('#a3adbb'), kerb: col('#b3bdca'), wall: col('#dfe4ea'), slab: col('#c6ced8'), dark: col('#2b3038') };
+  const smooth = y => { for (let r = 0; r < 6; r++) { let a = y[0]; for (let i = 1; i < y.length - 1; i++) { const b = y[i]; y[i] = b * .5 + (a + y[i + 1]) * .25; a = b; } } return y; };
+  for (const q of world.via.h) {
+    await breathe(); const [w, k, t] = q, n = (q.length - 3) / 3, P = [], g = [], y = [], S = []; for (let i = 0; i < n; i++) { const x = q[3 + i * 3], z = q[4 + i * 3]; P.push([x, z]); g.push(world.h(x, z) + world.carve(x, z)); y.push(g[i] + q[5 + i * 3] + .1); } smooth(y);
+    const m = cells[Math.floor(P[0][0] / 2048) + ',' + Math.floor(P[0][1] / 2048)] ||= { p: [], c: [], i: [] }, hw = w / 2, e = hw + .4, brd = t === 1;
+    for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; S.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); }
+    for (let i = 0; i < n - 1; i++) for (let u = 0; u < 1; u += .34) { const x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u; (H[Math.floor(x / 16) + ',' + Math.floor(z / 16)] ||= []).push([x, z, y[i] + (y[i + 1] - y[i]) * u, hw, S[i][1], -S[i][0], t]); }
+    const strip = (c, f) => { let o = -1; for (let i = 0; i < n; i++) { const v = f(i), b = m.p.length / 3; if (!v) { o = -1; continue; } for (const [s, h] of v) { m.p.push(P[i][0] + S[i][0] * s, h, P[i][1] + S[i][1] * s); m.c.push(...c); } if (o >= 0) m.i.push(o, b, o + 1, o + 1, b, b + 1); o = b; } };
+    strip(C.road, i => [[-hw, y[i]], [hw, y[i]]]);
+    for (const s of [-1, 1]) {
+      const end = i => Math.min(1, Math.min(i, n - 1 - i) / 1.5), r = i => brd ? .1 + .65 * end(i) : .06;
+      strip(C.kerb, i => [[s * hw, y[i]], [s * hw, y[i] + r(i)]]); strip(C.kerb, i => [[s * hw, y[i] + r(i)], [s * e, y[i] + r(i)]]);
+      if (t === 2) continue; const low = i => brd ? y[i] - 1.1 : Math.min(g[i] - 1.2, y[i] - .5), out = i => brd ? e : e + Math.min(2, Math.max(0, y[i] - g[i]) * .3); strip(brd ? C.slab : C.wall, i => [[s * e, y[i] + r(i)], [s * out(i), low(i)]]);
+      if (k === 5) strip(C.line, i => [[s * (hw - .85), y[i] + .035], [s * (hw - .6), y[i] + .035]]);
+    }
+    if (brd) strip(C.slab, i => [[-e, y[i] - 1.1], [e, y[i] - 1.1]]);
+    // tunnel mouths: a concrete gallery from the portal to where the hill covers the road
+    if (t === 2) for (const [a, d] of [[0, 1], [n - 1, -1]]) {
+      if (g[a] - y[a] > 4.5) continue; let z = a; while (z + d >= 0 && z + d < n && g[z] - y[z] < 7.2) z += d;
+      const A = Math.min(a, z), Z = Math.max(a, z), o = hw + 1.3, on = f => i => i >= A && i <= Z ? f(i) : null;
+      for (const s of [-1, 1]) strip(C.wall, on(i => [[s * o, y[i] - 1], [s * o, y[i] + 6.6]]));
+      strip(C.wall, on(i => [[-o, y[i] + 6.6], [o, y[i] + 6.6]]));
+      const quad = (c, x0, x1, h0, h1, back) => { const k0 = m.p.length / 3, q = P[a], v = S[a], fx = -v[1] * d * back, fz = v[0] * d * back; for (const [x, h] of [[x0, h0], [x1, h0], [x0, h1], [x1, h1]]) { m.p.push(q[0] + v[0] * x - fx, y[a] + h, q[1] + v[1] * x - fz); m.c.push(...c); } m.i.push(k0, k0 + 1, k0 + 2, k0 + 2, k0 + 1, k0 + 3); };
+      quad(C.dark, -o + .1, o - .1, 0, 5.4, 0); for (const s of [-1, 1]) quad(C.wall, s * (hw + .4), s * o, -1, 6.6, .12); quad(C.wall, -o, o, 5.3, 7.1, .12);
+    }
+    if (k > 2 && k < 6) { let d = 0, on = 0; for (let i = 0; i < n - 1; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); for (let a = Math.ceil(d / 12) * 12; a < d + L; a += 12) { const at = v => { const f = Math.min(1, (v - d) / L), sx = S[i][0], sz = S[i][1], x = P[i][0] + (P[i + 1][0] - P[i][0]) * f, z = P[i][1] + (P[i + 1][1] - P[i][1]) * f, h = y[i] + (y[i + 1] - y[i]) * f + .035; return [[x - sx * .15, h, z - sz * .15], [x + sx * .15, h, z + sz * .15]]; }, b = m.p.length / 3; for (const v of [...at(a), ...at(Math.min(d + L, a + 4.6))]) { m.p.push(...v); m.c.push(...C.line); } m.i.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } d += L; } }
   }
-  const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-  for (const q of world.via.o) {
-    const p = pairs(q, 3), c = q[1]; let d = 0; const D = p.map((v, i) => i ? d += Math.hypot(v[0] - p[i - 1][0], v[1] - p[i - 1][1]) : 0), all = d, g = p.map(v => world.h(...v) + world.carve(...v)), Y = q[2] * RELIEF + 8.3;
-    const y = p.map((_, i) => { const s = D[i] - c, e = s < 0 ? c : all - c; return Math.max(g[i] + .08, g[i] + .08 + (Y - g[i]) * ease(1.15 - Math.abs(s) / e)); }); run(p, q[0], y, y.map((v, i) => Math.abs(D[i] - c) < 24 ? v - 1 : Math.min(v - 1, g[i] - 1.5)));
-  }
-  const mk = (d, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3)); g.setIndex(d.i); const f = g.toNonIndexed(); f.computeVertexNormals(); const o = new THREE.Mesh(f, m); o.castShadow = o.receiveShadow = o.userData.deck = true; G.add(o); }; mk(top, M.deck); mk(bod, M.stone);
+  for (const [x, z, o, w] of world.via.q) { const g0 = world.h(x, z), want = g0 + world.carve(x, z) + o; let q = null, near = 5; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of H[(Math.floor(x / 16) + a) + ',' + (Math.floor(z / 16) + b)] || []) { const e = Math.hypot(v[0] - x, v[1] - z) + Math.abs(v[2] - want) * .4; if (v[6] === 1 && e < near) { near = e; q = v; } } if (!q) continue;
+    const m = cells[Math.floor(x / 2048) + ',' + Math.floor(z / 2048)] ||= { p: [], c: [], i: [] }, b = m.p.length / 3, top = q[2] - .9, c = new THREE.CylinderGeometry(.7, .7, top - g0 + 1.5, 10, 1, true).translate(x, (top + g0 - 1.5) / 2, z); m.p.push(...c.attributes.position.array); for (let i = 0; i < c.attributes.position.count; i++) m.c.push(...C.slab); for (const i of c.index.array) m.i.push(i + b); }
+  const mt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }); for (const m of Object.values(cells)) { await breathe(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.c, 3)); g.setIndex(m.i); const f = g.toNonIndexed(); f.computeVertexNormals(); const o = new THREE.Mesh(f, mt); o.castShadow = o.receiveShadow = o.userData.deck = true; G.add(o); }
 }
 
 // long jobs hand the screen back every few milliseconds, so the loading scene keeps moving
@@ -446,7 +460,7 @@ export async function buildRailway(world, tracks, split, names, via, under) {
   instance(new THREE.BoxGeometry(.1, .16, 1), mStrip, lamps, (v, p, q, s) => { p.set(v[0], v[1], v[2]); q.setFromAxisAngle(UP, v[3]); if (v[4]) s.set(2.4, .6, v[4]); }, G, false);
   instance(new THREE.BoxGeometry(.11, 1, .11).translate(0, .5, 0), M.pole, posts, (v, p, q, s) => { p.set(v[0], v[1], v[2]); s.set(1, v[v.length - 1], 1); }, G);
   instance(new THREE.BoxGeometry(.32, .1, 1), mStrip, posts.filter(v => v.length > 4), (v, p, q) => { p.set(v[0], v[1] + 5, v[2]); q.setFromAxisAngle(UP, v[3]); }, G, false);
-  await breathe(); decks(world, G); await breathe();
+  await breathe(); await decks(world, G); await breathe();
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(v => [v[0], v[1] - .1, v[2]]), 3)); G.glow = new THREE.Points(g, M.lampGlow); G.glow.visible = false; G.add(G.glow); }
   M.stone.color.set(0xe9eaec); M.platform.color.set(0xf4f5f6); M.dark.color.set(0xd3d7dc); M.edge.color.set(0xd9dde2); M.pole.color.set(0xb9c0c7);
   G.updateMatrixWorld(true); const bins = new Map(), old = []; G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.userData.deck) return; o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), k = [o.material.uuid, Math.floor(c.x / W), Math.floor(c.z / W), +o.castShadow, +!!o.geometry.attributes.uv, +!!o.geometry.attributes.color].join(); (bins.get(k) || bins.set(k, []).get(k)).push(o); old.push(o); });

@@ -93,7 +93,11 @@ function roadTrack(sh) {
   if (roadMemo[sh]) return roadMemo[sh]; const q = decode(BUS.sh[sh]), c = [0]; for (let i = 1; i < q.length; i++) c.push(c[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
   const L = c.at(-1), n = Math.round(L / 5); let p = [], j = 0; for (let i = 0; i <= n; i++) { const d = i / n * L; while (j < q.length - 2 && c[j + 1] < d) j++; const f = clamp((d - c[j]) / (c[j + 1] - c[j] || 1), 0, 1); p.push([lerp(q[j][0], q[j + 1][0], f), lerp(q[j][1], q[j + 1][1], f)]); }
   const soft = (P, k, N) => { for (let r = 0; r < N; r++) for (let i = 1, a = P[0][k]; i < n; i++) { const b = P[i][k]; P[i][k] = b * .5 + (a + P[i + 1][k]) * .25; a = b; } }; soft(p, 0, 4); soft(p, 1, 4);
-  const o = p.map((v, i) => { const a = p[Math.max(0, i - 2)], b = p[Math.min(n, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = v[0] - (b[1] - a[1]) / l * 1.9, z = v[1] + (b[0] - a[0]) / l * 1.9; return [x, z, world.roadY(x, z), 0]; }); soft(o, 2, 3); for (const v of o) v[2] += .05;
+  // at an interchange several roads share a spot: take the chain of levels a bus could really climb
+  const V = p.map((v, i) => { const a = p[Math.max(0, i - 2)], b = p[Math.min(n, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l; return { x: v[0] - dz * 1.6, z: v[1] + dx * 1.6, L: world.levels(v[0], v[1], dx, dz) }; });
+  for (let i = 0; i <= n; i++) for (const q of V[i].L) { let best = 0, from = 0; if (i) { best = 1e9; V[i - 1].L.forEach((w, k) => { const c = w[3] + Math.max(0, Math.abs(q[0] - w[0]) - .5) * 14; if (c < best) { best = c; from = k; } }); } q[3] = best + q[1]; q[4] = from; }
+  const o = []; for (let i = n, k = V[n].L.reduce((m, q, j, L) => q[3] < L[m][3] ? j : m, 0); i >= 0; i--) { const q = V[i].L[k]; o[i] = [V[i].x, V[i].z, q[0], q[2] && world.h(V[i].x, V[i].z) > q[0] + 4 ? 1 : 0]; k = q[4]; }
+  soft(o, 2, 3); for (const v of o) v[2] += .05;
   return roadMemo[sh] = new Track(o, [], L);
 }
 const inMap = v => v.x > (world.x0 + .1) * 2048 && v.x < (world.x0 + world.nx - .1) * 2048 && v.z > (world.y0 + .1) * 2048 && v.z < (world.y0 + world.ny - .1) * 2048;
