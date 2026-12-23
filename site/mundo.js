@@ -126,12 +126,12 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     // roads lie level from side to side and agree with the ones beside them; the ground around eases into them.
     // Worked out on a wider grid, so that neighbouring tiles meet
     const E = 16, N = 257 + E * 2, near = new Float32Array(N * N).fill(99), px = new Float32Array(N * N), pz = new Float32Array(N * N), lo = -E * 8, hi = W + E * 8;
-    for (const [q, X0, Z0] of rs) { const hw = RW[q[0]] / 2, r = hw + 30; for (let i = 3; i < q.length; i += 2) { const ax = q[i - 2] + X0, az = q[i - 1] + Z0, bx = q[i] + X0, bz = q[i + 1] + Z0, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, x0 = Math.max(0, Math.ceil((Math.min(ax, bx) - r - lo) / 8)), x1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - lo) / 8)), z0 = Math.max(0, Math.ceil((Math.min(az, bz) - r - lo) / 8)), z1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - lo) / 8));
+    for (const [q, X0, Z0] of rs) { const hw = RW[q[0]] / 2, r = hw + 34; for (let i = 3; i < q.length; i += 2) { const ax = q[i - 2] + X0, az = q[i - 1] + Z0, bx = q[i] + X0, bz = q[i + 1] + Z0, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, x0 = Math.max(0, Math.ceil((Math.min(ax, bx) - r - lo) / 8)), x1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - lo) / 8)), z0 = Math.max(0, Math.ceil((Math.min(az, bz) - r - lo) / 8)), z1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - lo) / 8));
       for (let b = z0; b <= z1; b++) for (let a = x0; a <= x1; a++) { const gx = lo + a * 8, gz = lo + b * 8, t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / l2)), X = ax + dx * t, Z = az + dz * t, d = Math.hypot(gx - X, gz - Z) - hw, n = b * N + a; if (d < near[n]) { near[n] = d; px[n] = X; pz[n] = Z; } } } }
-    const M = []; let H = new Float32Array(N * N).fill(NaN), H2 = H.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 6.5) { M.push(n); H[n] = this.h0(ox + px[n], oz + pz[n]); } }
+    const M = []; let H = new Float32Array(N * N).fill(NaN), H2 = H.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 11) { M.push(n); H[n] = this.h0(ox + px[n], oz + pz[n]); } }
     for (let k = 0; k < 26; k++) { for (const n of M) { let v = H[n] * 2, c = 2; for (const e of [1, -1, N, -N]) { const u = H[n + e]; if (u === u) { v += u; c++; } } H2[n] = v / c; } [H, H2] = [H2, H]; }
     const at = n => { const u = (px[n] - lo) / 8, v = (pz[n] - lo) / 8, a = Math.min(N - 2, u | 0), b = Math.min(N - 2, v | 0), p = u - a, q = v - b, i = b * N + a; let s = 0, c = 0; for (const [e, f] of [[i, (1 - p) * (1 - q)], [i + 1, p * (1 - q)], [i + N, (1 - p) * q], [i + N + 1, p * q]]) if (H[e] === H[e]) { s += H[e] * f; c += f; } return c > .05 ? s / c : this.h0(ox + px[n], oz + pz[n]); };
-    let G = new Float32Array(N * N), G2; for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const n = b * N + a; if (near[n] >= 30) continue; const t = Math.min(1, (30 - near[n]) / 23.5), y = H[n] === H[n] ? H[n] : at(n); G[n] = t * t * (3 - 2 * t) * (y - this.h0(ox + lo + a * 8, oz + lo + b * 8)); }
+    let G = new Float32Array(N * N), G2; for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const n = b * N + a; if (near[n] >= 34) continue; const t = Math.min(1, (34 - near[n]) / 23), y = H[n] === H[n] ? H[n] : at(n); G[n] = t * t * (3 - 2 * t) * (y - this.h0(ox + lo + a * 8, oz + lo + b * 8)); }
     { const Q = []; for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 60 && H[n] !== H[n]) Q.push(n); } G2 = G.slice(); for (let k = 0; k < 8; k++) { for (const n of Q) G2[n] = G[n] * .4 + (G[n - 1] + G[n + 1] + G[n - N] + G[n + N]) * .15; [G, G2] = [G2, G]; } }
     for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const n = b * 257 + a; if (w[n] < 1) o[n] += (1 - w[n]) * G[(b + E) * N + a + E]; }
     // a river lies flat from bank to bank and falls gently along its course
@@ -302,22 +302,31 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
   // the ground's own look. kind: 0 tile, 1 close-up mesh, 2 road shapes, 3 level crossings. Only the ground is drawn before the roads, so they win over it by a good margin
   soil(tex, kind) {
     const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, ...(kind === 2 ? { side: THREE.DoubleSide, depthWrite: false } : {}) });
-    this.lens(mt, s => { s.uniforms.kind = { value: kind }; { const P = PAL[this.style], c = v => ({ value: new THREE.Color(v) }); s.uniforms.cRoad = c(P.road); s.uniforms.cKerb = c(P.casing); s.uniforms.cWalk = c(P.walk); s.uniforms.cWater = c(P.water); }
+    this.lens(mt, s => { s.uniforms.kind = { value: kind }; { const P = PAL[this.style], c = v => ({ value: new THREE.Color(v) }); s.uniforms.cRoad = c(P.road); s.uniforms.cKerb = c(P.casing); s.uniforms.cWalk = c(P.walk); s.uniforms.cWater = c(P.water); s.uniforms.cBank = c('#c3cad3'); }
       s.vertexShader = (kind > 1 ? 'attribute vec3 rc;varying vec3 vRc;\n' : '') + 'attribute float zo;varying float vZo;varying vec3 vNw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZo=zo;vNw=normal;' + (kind > 1 ? 'vRc=rc;' : '')).replace('#include <project_vertex>', '#include <project_vertex>' + (kind === 2 ? '\n{float e=length(mvPosition.xyz);vec4 q=projectionMatrix*vec4(mvPosition.xyz*(1.-min(1.8,e*.25)/e),1.);gl_Position.z=q.z/q.w*gl_Position.w;}' : ''));
-      s.fragmentShader = `${kind > 1 ? 'varying vec3 vRc;' : ''}uniform int kind;uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform sampler2D sd;uniform vec4 hiR;uniform vec4 pR;uniform vec3 cRoad;uniform vec3 cKerb;uniform vec3 cWalk;uniform vec3 cWater;varying float vZo;varying vec3 vNw;
+      s.fragmentShader = `${kind > 1 ? 'varying vec3 vRc;' : ''}uniform int kind;uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform sampler2D sd;uniform vec4 hiR;uniform vec4 pR;uniform vec3 cRoad;uniform vec3 cKerb;uniform vec3 cWalk;uniform vec3 cWater;uniform vec3 cBank;varying float vZo;varying vec3 vNw;
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 ` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 float wat0=-1.;
 ${kind === 3 ? 'vec4 sampledDiffuseColor=vec4(vRc,1.);' : kind === 2 ? 'vec4 sampledDiffuseColor=vec4(vRc,1.);' : `if(kind==0&&pR.w>.5){vec2 pq=vWp.xz-pR.xy,pe=min(pq,pR.z-pq);if(min(pe.x,pe.y)>.6)discard;}
 if(hiR.w>.5){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=smoothstep(0.,.05,min(he.x,he.y));if(hm>0.){
-  // metres to the nearest edge of a road, a pavement and water; positive inside
-  vec3 q=(texture2D(sd,hq).rgb-.5)*6.;vec3 w=vec3(length(vec2(dFdx(vWp.x),dFdy(vWp.x)))+length(vec2(dFdx(vWp.z),dFdy(vWp.z))))*.5+.015;
-  vec3 c=texture2D(hi,hq).rgb;float wt=smoothstep(-w.b,w.b,q.b);
-  c*=1.-.05*smoothstep(-2.4,.0,q.b)*(1.-wt);c=mix(c,cWater,wt);
-  c=mix(c,cKerb,smoothstep(-w.g,w.g,q.g+.16)*.85);c=mix(c,cWalk,smoothstep(-w.g,w.g,q.g));
-  float rd=smoothstep(-w.r,w.r,q.r);c=mix(c,cKerb,smoothstep(-w.r,w.r,q.r+.2));c=mix(c,cRoad*(1.-.045*(1.-smoothstep(.1,1.3,q.r))),rd);
-  wat0=wt*(1.-smoothstep(-w.r,w.r,q.r+.2));sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,c,hm);wat0=mix(smoothstep(.985,.9,sampledDiffuseColor.a),wat0,hm);}}`}
+  // metres to the nearest edge of a road, a pavement and water; positive inside. Water and streets lie lower than the ground:
+  // the line of sight is carried on down to them, so banks and kerbs show their faces from any angle
+  vec3 q=(texture2D(sd,hq).rgb-.5)*6.;float w=length(fwidth(vWp.xz))*.5+.012;vec3 vd=normalize(vWp-cameraPosition);vec2 go=vd.xz/max(.14,-vd.y);
+  vec3 c=texture2D(hi,hq).rgb;float wt=smoothstep(-w,w,q.b);
+  c*=1.-.07*smoothstep(-3.,.0,q.b)*(1.-wt);
+  if(q.b>-w){const float H=2.6;vec2 b=hq+go*H/hiR.z;float d=(texture2D(sd,b).b-.5)*6.,in1=smoothstep(-w,w,d),low=clamp(q.b/max(.05,q.b-d),0.,1.);
+    float sh=smoothstep(-.5,.5,(texture2D(sd,b+vec2(-.84,.68)*H/hiR.z).b-.5)*6.);
+    vec3 bank=mix(cBank,cBank*.74,low);vec3 wa=mix(cWater*1.1,cWater*.86,smoothstep(.2,3.,d));wa*=mix(.84,1.,sh);
+    vec2 wp=vWp.xz+go*H;float n1=ns(wp*.35+uT*.22)-.5,n2=ns(wp*.8-uT*.31)-.5;float fr=pow(1.-clamp(-vd.y+(n1+n2)*.16,0.,1.),2.6);
+    wa=mix(wa,vec3(.88,.94,1.),fr*.72);wa+=vec3(.1)*(1.-smoothstep(.0,.55,d+n2*.5))*in1;
+    c=mix(c,mix(bank,wa,in1),wt);wat0=wt*in1;}else wat0=0.;
+  c=mix(c,cKerb,smoothstep(-w,w,q.g+.14)*.8);c=mix(c,cWalk,smoothstep(-w,w,q.g));
+  float rd=smoothstep(-w,w,q.r),up=step(.0,q.g);c=mix(c,mix(cKerb,vec3(.93,.95,.97),up),smoothstep(-w,w,q.r+mix(.2,.24,up)));
+  if(rd>0.){float d=q.r,face=0.;if(up>.5){d=(texture2D(sd,hq+go*.3/hiR.z).r-.5)*6.;face=1.-smoothstep(-w,w,d);}
+    vec3 r=cRoad*(1.-.09*(1.-smoothstep(0.,1.1,d))*mix(.5,1.,up));c=mix(c,mix(r,cKerb*.9,face),rd);}
+  wat0*=1.-smoothstep(-w,w,q.r+.2);sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,c,hm);wat0=mix(smoothstep(.985,.9,sampledDiffuseColor.a),wat0,hm);}}`}
 float wat=wat0>=0.?wat0:smoothstep(.985,.9,sampledDiffuseColor.a);{vec2 e0=min(vWp.xz-edge.xy,edge.zw-vWp.xz);float ed=1.-smoothstep(0.,2600.,min(e0.x,e0.y));sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,land,ed);wat*=1.-ed;}diffuseColor.rgb=sampledDiffuseColor.rgb;
 float fd=clamp(1.-vViewPosition.z/520.,0.,1.);
 {vec3 nw=normalize(vNw);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638,hi2=smoothstep(30.,820.,vWp.y),k=.3;
@@ -446,7 +455,10 @@ async function decks(world, G) {
     // a short one with hardly any hill on top is just the road passing under the tracks
     if (t === 2) { let l = 0, up = -1e9; for (let i = 0; i < n; i++) { if (i) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); up = Math.max(up, g[i]); } if (l < 80 && up - Math.max(g[0], g[n - 1]) < 7) { t = 0; for (let i = 0; i < n; i++) y[i] = g[i] + .1; } }
     if (t === 2) { let d = 0; const D = P.map((p, i) => i ? d += Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0); for (let i = 0; i < n; i++) { const f = Math.min(1, Math.min(D[i], d - D[i]) / 45); if (f > .05) y[i] = Math.min(y[i], g[i] + 1 - 9 * f); } } else for (let r = 0; r < 2; r++) { for (let i = 0; i < n; i++) y[i] = Math.max(y[i], g[i] + .12); if (!r && !abs) smooth(y); }
-    for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; S.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); } all.push({ w, k, t, n, P, g, y, S });
+    for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; S.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); }
+    // a ramp barely above the ground stays clear of it from kerb to kerb
+    if (!t) for (let i = 0; i < n; i++) for (const o of [-w / 2 - .4, 0, w / 2 + .4]) y[i] = Math.max(y[i], world.hm(P[i][0] + S[i][0] * o, P[i][1] + S[i][1] * o) + .1);
+    all.push({ w, k, t, n, P, g, y, S });
   }
   // pieces that follow one another meet at the same height and heading
   const ends = new Map(), at0 = p => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3); for (const d of all) for (const i of [0, d.n - 1]) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const k = (Math.round(d.P[i][0] / 3) + a) + ',' + (Math.round(d.P[i][1] / 3) + b); (ends.get(k) || ends.set(k, []).get(k)).push([d, i]); }
