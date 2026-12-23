@@ -97,11 +97,18 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
   h(x, z) { return this.h0(x, z) + this.lift(x, z) - this.carve(x, z); }
   // every road level at a point, heading along dx, dz: [height, misfit, in a tunnel]. The ground is always one of them
   levels(x, z, dx = 0, dz = 0) {
-    const i = Math.floor(x / 16), j = Math.floor(z / 16), c = this.carve(x, z), h = this.h(x, z), o = []; let g = h, near = 0;
+    const i = Math.floor(x / 16), j = Math.floor(z / 16), c = this.carve(x, z), h = this.hm(x, z), o = []; let g = h, near = 0;
     if (c >= .15) { g = h + c; for (const q of this.via.c) for (let n = 1; n < q.length; n += 2) if (Math.abs(q[n] - x) < 18 && Math.abs(q[n + 1] - z) < 18) g = h; }
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of this.decks?.[(i + a) + ',' + (j + b)] || []) { const e = Math.hypot(q[0] - x, q[1] - z); if (e > q[3] + 2.5 || (dx || dz) && Math.abs(q[4] * dx + q[5] * dz) < .8) continue; const s = o.find(v => Math.abs(v[0] - q[2]) < .8); if (!s) o.push([q[2], e, q[6] === 2]); else if (e < s[1]) { s[0] = q[2]; s[1] = e; s[2] = q[6] === 2; } if (e < 4) near = 6; }
-    for (const [X, Z, end, top, fx, fz] of this.ramps || []) { const u = (x - X) * fx + (z - Z) * fz, w = Math.abs((x - X) * fz - (z - Z) * fx); if (Math.abs(u) < end && w < 7) g = Math.max(top(u), h); }
+    for (const r of this.ramps || []) { if (Math.abs(r[0][0] - x) > 60 || Math.abs(r[0][1] - z) > 60) continue; let b = 5, y = 0; for (const q of r) { const e = Math.hypot(q[0] - x, q[1] - z); if (e < b) { b = e; y = q[2]; } } if (b < 5) g = Math.max(y, h); }
     o.push([g, near, false]); return o;
+  }
+  // walks along the road under a point, both ways: [x, z, 0, direction]; .o is the start, .w its width
+  follow(x, z, r, far) {
+    const S = [], i0 = Math.floor(x / W), j0 = Math.floor(z / W); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const X = (i0 + a) * W, Z = (j0 + b) * W; for (const q of this.map[(i0 + a) + ',' + (j0 + b)]?.r || []) if (q[0]) for (let n = 3; n < q.length; n += 2) { const ax = q[n - 2] + X, az = q[n - 1] + Z, bx = q[n] + X, bz = q[n + 1] + Z; if (Math.min(ax, bx) < x + 60 && Math.max(ax, bx) > x - 60 && Math.min(az, bz) < z + 60 && Math.max(az, bz) > z - 60) { const l = Math.hypot(bx - ax, bz - az); if (l > .2) S.push([ax, az, (bx - ax) / l, (bz - az) / l, l, RW[q[0]]]); } } }
+    const snap = (X, Z, dx, dz, R, C) => { let best = null, c = 1e9; for (const s of S) { const co = s[2] * dx + s[3] * dz; if (Math.abs(co) < C) continue; const t = Math.max(0, Math.min(s[4], (X - s[0]) * s[2] + (Z - s[1]) * s[3])), qx = s[0] + s[2] * t, qz = s[1] + s[3] * t, e = Math.hypot(qx - X, qz - Z), k = e + (1 - Math.abs(co)) * 6; if (e < R && k < c) { c = k; best = [qx, qz, 0, s[2] * Math.sign(co), s[3] * Math.sign(co), s[5]]; } } return best; };
+    const o = snap(x, z, Math.sin(r), Math.cos(r), 9, .75), L = []; if (!o) return L; for (const s of [-1, 1]) { const A = []; let p = o; for (let d = 1.5; d <= far + 3; d += 1.5) { const n = snap(p[0] + p[3] * 1.5 * s, p[1] + p[4] * 1.5 * s, p[3], p[4], 1.6, .8); if (!n || Math.hypot(n[0] - p[0], n[1] - p[1]) < .5) break; A.push(n); p = n; } if (s < 0) L.push(...A.reverse(), o); else L.push(...A); if (s < 0) L.o = L.length - 1; }
+    for (let k = 0; k < 6; k++) for (let i = 1; i < L.length - 1; i++) for (const c of [0, 1]) L[i][c] = L[i][c] * .5 + (L[i - 1][c] + L[i + 1][c]) * .25; L.forEach((q, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q[3] = (b[0] - a[0]) / l; q[4] = (b[1] - a[1]) / l; }); L.w = o[5]; return L;
   }
   roadY(x, z, dx, dz) { return this.levels(x, z, dx, dz).reduce((a, b) => b[1] < a[1] ? b : a)[0]; }
   // earthworks: near the line the ground meets the foot of the ballast, and eases back to the real relief further out
@@ -110,8 +117,21 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     const u = Math.max(0, Math.min((x - i * W) / 8, 255.999)), v = Math.max(0, Math.min((z - j * W) / 8, 255.999)), a = u | 0, b = v | 0, p = u - a, q = v - b, o = b * 257 + a; return (m[o] * (1 - p) + m[o + 1] * p) * (1 - q) + (m[o + 257] * (1 - p) + m[o + 258] * p) * q;
   }
   liftGrid(i, j, k) {
-    const L = this.grade?.[k]; if (!L) return false; const o = new Float32Array(257 * 257), w = new Float32Array(257 * 257), ox = i * W, oz = j * W;
+    const L = this.grade?.[k] || [], rs = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of this.map[(i + a) + ',' + (j + b)]?.r || []) if (q[0]) { if (!a && !b) { rs.push([q, 0, 0]); continue; } for (let n = 1; n < q.length; n += 2) { const x = q[n] + a * W, z = q[n + 1] + b * W; if (x > -170 && z > -170 && x < W + 170 && z < W + 170) { rs.push([q, a * W, b * W]); break; } } } if (!L.length && !rs.length) return false; const o = new Float32Array(257 * 257), w = new Float32Array(257 * 257), ox = i * W, oz = j * W;
     for (const [x, z, y] of L) { const u = (x - ox) / 8, v = (z - oz) / 8; for (let b = Math.max(0, Math.ceil(v - 3.2)); b <= Math.min(256, v + 3.2); b++) for (let a = Math.max(0, Math.ceil(u - 3.2)); a <= Math.min(256, u + 3.2); a++) { const d = Math.hypot(a - u, b - v) * 8, t = Math.min(1, Math.max(0, (26 - d) / 15)), f = t * t * (3 - 2 * t) + (d < 11 ? (11 - d) * .01 : 0), n = b * 257 + a; const g = (y - .62 - this.h0(ox + a * 8, oz + b * 8)) * Math.min(1, f); if (d < 13 && w[n] >= .8 ? g < o[n] : f > w[n]) { w[n] = Math.max(w[n], f); o[n] = g; } } }
+    // roads lie level from side to side and agree with the ones beside them; the ground around eases into them.
+    // Worked out on a wider grid, so that neighbouring tiles meet
+    const E = 16, N = 257 + E * 2, near = new Float32Array(N * N).fill(99), px = new Float32Array(N * N), pz = new Float32Array(N * N), lo = -E * 8, hi = W + E * 8;
+    for (const [q, X0, Z0] of rs) { const hw = RW[q[0]] / 2, r = hw + 30; for (let i = 3; i < q.length; i += 2) { const ax = q[i - 2] + X0, az = q[i - 1] + Z0, bx = q[i] + X0, bz = q[i + 1] + Z0, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, x0 = Math.max(0, Math.ceil((Math.min(ax, bx) - r - lo) / 8)), x1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - lo) / 8)), z0 = Math.max(0, Math.ceil((Math.min(az, bz) - r - lo) / 8)), z1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - lo) / 8));
+      for (let b = z0; b <= z1; b++) for (let a = x0; a <= x1; a++) { const gx = lo + a * 8, gz = lo + b * 8, t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / l2)), X = ax + dx * t, Z = az + dz * t, d = Math.hypot(gx - X, gz - Z) - hw, n = b * N + a; if (d < near[n]) { near[n] = d; px[n] = X; pz[n] = Z; } } } }
+    const M = []; let H = new Float32Array(N * N).fill(NaN), H2 = H.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 6.5) { M.push(n); H[n] = this.h0(ox + px[n], oz + pz[n]); } }
+    for (let k = 0; k < 14; k++) { for (const n of M) { let v = H[n] * 2, c = 2; for (const e of [1, -1, N, -N]) { const u = H[n + e]; if (u === u) { v += u; c++; } } H2[n] = v / c; } [H, H2] = [H2, H]; }
+    const at = n => { const u = (px[n] - lo) / 8, v = (pz[n] - lo) / 8, a = Math.min(N - 2, u | 0), b = Math.min(N - 2, v | 0), p = u - a, q = v - b, i = b * N + a; let s = 0, c = 0; for (const [e, f] of [[i, (1 - p) * (1 - q)], [i + 1, p * (1 - q)], [i + N, (1 - p) * q], [i + N + 1, p * q]]) if (H[e] === H[e]) { s += H[e] * f; c += f; } return c > .05 ? s / c : this.h0(ox + px[n], oz + pz[n]); };
+    let G = new Float32Array(N * N), G2; for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const n = b * N + a; if (near[n] >= 30) continue; const t = Math.min(1, (30 - near[n]) / 23.5), y = H[n] === H[n] ? H[n] : at(n); G[n] = t * t * (3 - 2 * t) * (y - this.h0(ox + lo + a * 8, oz + lo + b * 8)); }
+    for (let k = 0; k < 10; k++) { G2 = G.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (H[n] !== H[n]) G2[n] = G[n] * .4 + (G[n - 1] + G[n + 1] + G[n - N] + G[n + N]) * .15; } G = G2; }
+    for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const n = b * 257 + a; if (w[n] < 1) o[n] += (1 - w[n]) * G[(b + E) * N + a + E]; }
+    // the hill above a railway cutting comes down in one smooth face
+    for (let k = 0; k < 12; k++) { const c = o.slice(); for (let b = 1; b < 256; b++) for (let a = 1; a < 256; a++) { const n = b * 257 + a; if (w[n] > .55 || H[(b + E) * N + a + E] === H[(b + E) * N + a + E] || !(w[n] || w[n - 3] || w[n + 3] || w[n - 771] || w[n + 771])) continue; const e = Math.min(1, Math.min(a, b, 256 - a, 256 - b) / 5) * .6; o[n] = c[n] * (1 - e) + (c[n - 1] + c[n + 1] + c[n - 257] + c[n + 257]) * e / 4; } }
     return o;
   }
   // depth of river beds and road underpasses, from an 8 m mask per tile
@@ -161,12 +181,55 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
   }
   // sharp ground around the point being watched, blended over the tile textures
   sharpen(x, z, on) {
-    const S = mobile ? 560 : 680, N = mobile ? 2048 : 3072, u = this.U.hiR.value; if (!on) { u.w = 0; return; }
-    const same = this.hiK === this.style; if (u.w && same && Math.hypot(x - u.x - S / 2, z - u.y - S / 2) < 110) return;
+    const S = mobile ? 560 : 680, N = mobile ? 2048 : 3072, u = this.U.hiR.value; if (!on) { u.w = 0; if (this.patch) this.patch.visible = this.ways.visible = false; return; }
+    x = Math.round(x / 8) * 8; z = Math.round(z / 8) * 8; const same = this.hiK === this.style; if (u.w && same && Math.hypot(x - u.x - S / 2, z - u.y - S / 2) < 110) return;
     if (!this.hc) { this.hc = document.createElement('canvas'); this.hc.width = this.hc.height = N; const t = this.U.hi.value = new THREE.CanvasTexture(this.hc); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; }
     const g = this.hc.getContext('2d'), x0 = x - S / 2, z0 = z - S / 2, k = N / S; this.hiK = this.style; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, N, N);
     for (const t of this.tiles) { const X = t.x * W - x0, Z = t.y * W - z0; if (X > S || Z > S || X + W < 0 || Z + W < 0) continue; g.save(); g.setTransform(k, 0, 0, k, X * k, Z * k); g.beginPath(); g.rect(0, 0, W, W); g.clip(); this.draw(g, t, 6000); g.restore(); }
-    u.set(x0, z0, S, 1); this.U.hi.value.needsUpdate = true;
+    u.set(x0, z0, S, 1); this.U.hi.value.needsUpdate = true; this.closeUp(x0, z0, S);
+  }
+  // height of the close-up mesh: exact at its 4 m corners, flat in between, as it is drawn
+  corner(i, j) { const a = i >> 9, b = j >> 9, C = (this.cor ||= {})[a + ',' + b] ||= new Float32Array(262144).fill(NaN), k = (j & 511) * 512 + (i & 511), v = C[k]; return v === v ? v : C[k] = this.h(i * 4, j * 4); }
+  hm(x, z) { const u = x / 4, v = z / 4, i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, b = this.corner(i + 1, j), c = this.corner(i, j + 1); if (p + q <= 1) { const a = this.corner(i, j); return a + (b - a) * p + (c - a) * q; } const d = this.corner(i + 1, j + 1); return d + (c - d) * (1 - p) + (b - d) * (1 - q); }
+  // the ground around the point being watched, on a 4 m grid, with its roads as real shapes
+  closeUp(x0, z0, S) {
+    const m = 40, D = 4, n = (S - m * 2) / D, N = n + 1, K = N + 2, X0 = x0 + m, Z0 = z0 + m, ys = new Float32Array(K * K), old = this.cu;
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const a = i + (old ? (X0 - old.x) / D : 0), b = j + (old ? (Z0 - old.z) / D : 0); ys[j * K + i] = old && a >= 0 && b >= 0 && a < K && b < K ? old.ys[b * K + a] : this.corner(X0 / D + i - 1, Z0 / D + j - 1); }
+    this.cu = { x: X0, z: Z0, ys };
+    if (!this.patch) {
+      const g = new THREE.BufferGeometry(), T = N * N + 4 * N, ix = []; for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2], ['zo', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(T * c), c)); g.attributes.zo.array.fill(1);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * N + i; ix.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); }
+      let b = N * N; for (const f of [i => i, i => n * N + i, i => i * N, i => i * N + n]) { for (let i = 0; i < n; i++) ix.push(f(i), f(i + 1), b + i, f(i + 1), b + i + 1, b + i, f(i), b + i, f(i + 1), f(i + 1), b + i, b + i + 1); b += N; }
+      g.setIndex(ix); this.patch = new THREE.Mesh(g, this.soil(this.U.hi.value, 1)); this.patch.frustumCulled = false; this.patch.receiveShadow = true;
+      this.ways = new THREE.Mesh(new THREE.BufferGeometry(), this.soil(null, 2)); this.ways.frustumCulled = false; this.ways.receiveShadow = true; this.patch.renderOrder = -3; this.ways.renderOrder = -2; this.scene.add(this.patch, this.ways);
+    }
+    const A = this.patch.geometry.attributes, p = A.position.array, q = A.normal.array, w = A.uv.array, put = (o, i, j, dy) => { const c = (j + 1) * K + i + 1, i0 = Math.max(0, i - 5), i1 = Math.min(K - 1, i + 7), j0 = Math.max(0, j - 5), j1 = Math.min(K - 1, j + 7), a = (ys[(j + 1) * K + i0] - ys[(j + 1) * K + i1]) / (i1 - i0) * 2, b = (ys[j0 * K + i + 1] - ys[j1 * K + i + 1]) / (j1 - j0) * 2, l = Math.hypot(a, 2 * D, b);   // read over 48 m, so the grid of the relief does not show as ribs
+      p[o * 3] = X0 + i * D; p[o * 3 + 1] = ys[c] - dy; p[o * 3 + 2] = Z0 + j * D; q[o * 3] = a / l; q[o * 3 + 1] = 2 * D / l; q[o * 3 + 2] = b / l; w[o * 2] = (m + i * D) / S; w[o * 2 + 1] = 1 - (m + j * D) / S; };
+    let o = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) put(o++, i, j, 0); for (const f of [i => [i, 0], i => [i, n], i => [0, i], i => [n, i]]) for (let i = 0; i < N; i++) put(o++, ...f(i), 9);
+    for (const k in A) A[k].needsUpdate = true;
+    // painted in order without writing depth: borders first, then roads by rank, then markings
+    const L = []; for (const t of this.tiles) { const X = t.x * W, Z = t.y * W; if (X > x0 + S || Z > z0 + S || X + W < x0 || Z + W < z0) continue; for (const r of this.map[t.k]?.r || []) { const g = this.way(r, X, Z); if (g && g.x1 > X0 && g.x0 < X0 + n * D && g.z1 > Z0 && g.z0 < Z0 + n * D) L.push(g); } } L.sort((a, b) => a.k - b.k);
+    const P = [], C = [], I = []; for (const part of ['edge', 'top', 'mark']) for (const g of L) { const e = g[part]; if (!e) continue; const b = P.length / 3; for (const v of e.p) P.push(v); for (const v of e.c) C.push(v); for (const v of e.i) I.push(v + b); }
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('rc', new THREE.Float32BufferAttribute(C, 3)); G.setIndex(I); { const H = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const a = Math.max(0, Math.min(n, Math.round((P[i] - X0) / D))), b = Math.max(0, Math.min(n, Math.round((P[i + 2] - Z0) / D))), k = (b * N + a) * 3; H[i] = q[k]; H[i + 1] = q[k + 1]; H[i + 2] = q[k + 2]; } G.setAttribute('normal', new THREE.BufferAttribute(H, 3)); G.setAttribute('zo', new THREE.BufferAttribute(new Float32Array(P.length / 3).fill(1), 1)); }
+    this.ways.geometry.dispose(); this.ways.geometry = G; this.patch.visible = this.ways.visible = true;
+  }
+  // one road as flat strips laid on the ground, built once
+  way(q, X, Z) {
+    const M = this.wayMemo ||= new Map(); if (M.has(q)) return M.get(q); const PL = PAL[this.style], c = [], add = (x, z) => { const a = c.at(-1); if (!a || Math.hypot(x - a[0], z - a[1]) > .4) c.push([x, z]); };
+    if (q.length < 5) { M.set(q, null); return null; } add(q[1], q[2]); const seg = (x, z) => { const a = c.at(-1), l = Math.hypot(x - a[0], z - a[1]), n = Math.ceil(l / 3); for (let i = 1; i <= n; i++) add(a[0] + (x - a[0]) * i / n, a[1] + (z - a[1]) * i / n); };
+    if (q.length < 6) seg(q[3], q[4]); else for (let i = 3; i < q.length - 3; i += 2) { const e = i + 4 >= q.length, a = c.at(-1), bx = e ? q[i + 2] : (q[i] + q[i + 2]) / 2, bz = e ? q[i + 3] : (q[i + 1] + q[i + 3]) / 2, n = Math.max(2, Math.ceil((Math.hypot(q[i] - a[0], q[i + 1] - a[1]) + Math.hypot(bx - q[i], bz - q[i + 1])) / 3)); for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; add(u * u * a[0] + 2 * u * t * q[i] + t * t * bx, u * u * a[1] + 2 * u * t * q[i + 1] + t * t * bz); } }
+    const n = c.length; if (n < 2) { M.set(q, null); return null; }
+    const k = q[0], w = RW[k], S = c.map((_, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }), D = [0]; for (let i = 1; i < n; i++) D.push(D[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+    const rgb = v => { const o = new THREE.Color(v); return [o.r, o.g, o.b]; }, part = () => ({ p: [], c: [], i: [] }), pt = (o, x, z, C) => { o.p.push(X + x, this.hm(X + x, Z + z) + .1, Z + z); o.c.push(...C); return o.p.length / 3 - 1; };
+    const band = (o, a, b, C) => { const m = b - a > 1 ? (a + b) / 2 : null; for (let i = 0; i < n; i++) { const r = (m == null ? [a, b] : [a, m, b]).map(s => pt(o, c[i][0] + S[i][0] * s, c[i][1] + S[i][1] * s, C)), u = r.length; if (i) for (let j = 0; j < u - 1; j++) o.i.push(r[j] - u, r[j + 1] - u, r[j], r[j + 1] - u, r[j + 1], r[j]); } };
+    const cap = (o, R, C) => { for (const [i, s] of [[0, -1], [n - 1, 1]]) { const f = pt(o, c[i][0], c[i][1], C); let z = -1; for (let a = 0; a <= 8; a++) { const t = a / 8 * Math.PI, v = pt(o, c[i][0] + S[i][0] * Math.cos(t) * R + S[i][1] * Math.sin(t) * R * s, c[i][1] + S[i][1] * Math.cos(t) * R - S[i][0] * Math.sin(t) * R * s, C); if (z >= 0) o.i.push(f, z, v); z = v; } } };
+    const g = { k, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, top: part() }; for (const v of c) { g.x0 = Math.min(g.x0, X + v[0] - 6); g.x1 = Math.max(g.x1, X + v[0] + 6); g.z0 = Math.min(g.z0, Z + v[1] - 6); g.z1 = Math.max(g.z1, Z + v[1] + 6); }
+    if (k) { g.edge = part(); const C = rgb(PL.casing); band(g.edge, -w / 2 - .28, w / 2 + .28, C); cap(g.edge, w / 2 + .28, C); }
+    { const C = rgb(k === 0 ? PL.path : k < 5 ? PL.road : PL.big); band(g.top, -w / 2, w / 2, C); cap(g.top, w / 2, C); }
+    if (k > 2 && k < 6) { const o = g.mark = part(), C = rgb(PL.dash), l = D[n - 1]; if (k === 5) for (const s of [-1, 1]) { const a = s * (w / 2 - .6), b = s * (w / 2 - .85); band(o, Math.min(a, b), Math.max(a, b), C); }
+      if (l > 44) { const N = Math.max(1, Math.round((l - 24) / 12)), a = (l - 24) / N; let j = 0; const at = d => { while (j < n - 2 && D[j + 1] < d) j++; while (j && D[j] > d) j--; const f = (d - D[j]) / (D[j + 1] - D[j] || 1); return [-.13, .13].map(s => pt(o, c[j][0] + (c[j + 1][0] - c[j][0]) * f + S[j][0] * s, c[j][1] + (c[j + 1][1] - c[j][1]) * f + S[j][1] * s, C)); }; for (let i = 0; i < N; i++) { let r = at(12 + i * a); for (const f of [.13, .26, .38]) { const e = at(12 + (i + f) * a); o.i.push(r[0], r[1], e[0], r[1], e[1], e[0]); r = e; } } } }
+    for (const o of [g.edge, g.top, g.mark]) if (o) for (let i = 0, p = o.p, t = o.i; i < t.length; i += 3) { const a = t[i] * 3, b = t[i + 1] * 3, e = t[i + 2] * 3; if ((p[b + 2] - p[a + 2]) * (p[e] - p[a]) < (p[b] - p[a]) * (p[e + 2] - p[a + 2])) { const v = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = v; } }   // every face looks up
+    M.set(q, g); if (M.size > 6000) M.delete(M.keys().next().value); return g;
   }
   draw(g, t, res) {
     const s = res / W, m = this.map[t.k] || {}, r = rnd(t.x * 73 + t.y * 991), P = PAL[this.style];
@@ -205,12 +268,39 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of m.v || []) line(q, q[0] > 1 ? 11 : 3, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over';
     const min = 1.1 / s;
     const rs = (m.r || []).filter(q => P.plain ? q[0] > (res > 3000 ? -1 : res > 600 ? 0 : 2) : q[0] || res > 600).sort((a, b) => a[0] - b[0]);
+    // up close the roads are shapes of their own; the picture only keeps a narrower one below
+    if (res > 3000) { for (const q of rs) if (q[0]) line(q, RW[q[0]] - .5, q[0] < 5 ? P.road : P.big); } else {
     if (res > 600) for (const q of rs) if (q[0] > (P.plain ? 0 : 1)) line(q, RW[q[0]] + .9, P.casing);
     for (const q of rs) if (q[0] > 1 || res > 400) line(q, Math.max(RW[q[0]], q[0] > 2 ? min : 0), q[0] === 0 ? P.path : q[0] < 5 ? P.road : P.big);
     // markings: edge lines and a lane line on motorways, a centre line on two-way roads, none on streets and slip roads
     if (res > 1000) for (const q of rs) if (q[0] > 2 && q[0] < 6) { const l = len(q), m = 12, w = .3, big = q[0] === 5; if (big) { g.lineCap = 'butt'; line(q, RW[5] - 1.2, P.dash); line(q, RW[5] - 1.7, P.big); g.lineCap = 'round'; } if (l < m * 2 + 20) continue; g.strokeStyle = P.dash; g.lineWidth = w; g.lineCap = 'butt';
       const u = l - m * 2, k = Math.max(1, Math.round(u / 12)), a = u / k; g.setLineDash([0, m, ...Array.from({ length: k }, () => [a * .38, a * .62]).flat(), 0, m * 2]); trace(q); g.stroke(); g.setLineDash([]); g.lineCap = 'round'; }
+    }
     if (res >= 512) { const big = (m.v || []).filter(q => q[0] > 1); poly(m.w, P.water); for (const q of big) line(q, 11, P.water); g.globalCompositeOperation = 'destination-out'; poly(m.w, 'rgba(0,0,0,.14)'); for (const q of big) line(q, 11, 'rgba(0,0,0,.14)'); g.globalCompositeOperation = 'source-over'; }
+  }
+  // the ground's own look. kind: 0 tile, 1 close-up mesh, 2 road shapes, 3 level crossings. Only the ground is drawn before the roads, so they win over it by a good margin
+  soil(tex, kind) {
+    const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, ...(kind === 2 ? { side: THREE.DoubleSide, depthWrite: false } : {}) });
+    this.lens(mt, s => { s.uniforms.kind = { value: kind };
+      s.vertexShader = (kind > 1 ? 'attribute vec3 rc;varying vec3 vRc;\n' : '') + 'attribute float zo;varying float vZo;varying vec3 vNw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZo=zo;vNw=normal;' + (kind > 1 ? 'vRc=rc;' : '')).replace('#include <project_vertex>', '#include <project_vertex>' + (kind === 2 ? '\n{float e=length(mvPosition.xyz);vec4 q=projectionMatrix*vec4(mvPosition.xyz*(1.-min(1.8,e*.25)/e),1.);gl_Position.z=q.z/q.w*gl_Position.w;}' : ''));
+      s.fragmentShader = `${kind > 1 ? 'varying vec3 vRc;' : ''}uniform int kind;uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform vec4 hiR;varying float vZo;varying vec3 vNw;
+float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+${kind === 3 ? 'vec4 sampledDiffuseColor=vec4(vRc,1.);' : kind === 2 ? `vec4 sampledDiffuseColor=vec4(vRc,1.);{vec2 hq=vWp.xz-hiR.xy,he=min(hq,hiR.z-hq);if(min(he.x,he.y)<40.)discard;}` : `if(hiR.w>.5){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=min(he.x,he.y);if(kind==0&&hm*hiR.z>40.6)discard;hm=smoothstep(0.,.07,hm);if(hm>0.)sampledDiffuseColor=mix(sampledDiffuseColor,texture2D(hi,vec2(hq.x,1.-hq.y)),hm);}`}
+float wat=smoothstep(.985,.9,sampledDiffuseColor.a);{vec2 e0=min(vWp.xz-edge.xy,edge.zw-vWp.xz);float ed=1.-smoothstep(0.,2600.,min(e0.x,e0.y));sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,land,ed);wat*=1.-ed;}diffuseColor.rgb=sampledDiffuseColor.rgb;
+float fd=clamp(1.-vViewPosition.z/520.,0.,1.);
+{vec3 nw=normalize(vNw);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638,hi2=smoothstep(30.,820.,vWp.y),k=.3;
+diffuseColor.rgb*=clamp(1.+sh*k,.82,1.14);diffuseColor.rgb*=1.-(1.-nw.y)*.2;
+diffuseColor.rgb*=mix(vec3(.94,.96,.99),vec3(1.09,1.075,1.05),hi2);}
+if(wat>.01){float rip=ns(vWp.xz*.09+uT*.13)+ns(vWp.xz*.23-uT*.19);diffuseColor.rgb*=1.+wat*(rip-1.)*.16;}`)
+        .replace('#include <opaque_fragment>', `
+outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);   // soft shade: slopes and shadows never go dark
+if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2.2;
+#include <opaque_fragment>`)
+        ;
+    });
+    if (kind > 1) mt.customProgramCacheKey = () => 'ways' + kind; if (kind === 3) mt.side = THREE.DoubleSide; return mt;
   }
   ground(t, lvl) {
     const fine = this.fine[t.k], n = lvl === 0 ? 16 : fine ? (lvl > 1 ? (mobile ? 96 : 128) : 64) : 16, st = W / n, N = n + 1, K = N + 2, ys = new Float32Array(K * K); for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) ys[j * K + i] = this.h(t.x * W + (i - 1) * st, t.y * W + (j - 1) * st);
@@ -227,28 +317,9 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     skirt(i => [i, 0]); skirt(i => [i, n]); skirt(i => [0, i]); skirt(i => [n, i]);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('zo', new THREE.BufferAttribute(zo, 1)); g.setIndex(idx);
     const tex = new THREE.CanvasTexture(this.paint(t, [256, Q.mid, Q.near][lvl])); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = lvl ? 8 : 2;
-    const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
-    this.lens(mt, s => {
-      s.vertexShader = 'attribute float zo;varying float vZo;varying vec3 vNw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZo=zo;vNw=normal;');
-      s.fragmentShader = `uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform vec4 hiR;varying float vZo;varying vec3 vNw;
-float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
-` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-if(hiR.w>.5){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=smoothstep(0.,.07,min(he.x,he.y));if(hm>0.)sampledDiffuseColor=mix(sampledDiffuseColor,texture2D(hi,vec2(hq.x,1.-hq.y)),hm);}
-float wat=smoothstep(.985,.9,sampledDiffuseColor.a);{vec2 e0=min(vWp.xz-edge.xy,edge.zw-vWp.xz);float ed=1.-smoothstep(0.,2600.,min(e0.x,e0.y));sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,land,ed);wat*=1.-ed;}diffuseColor.rgb=sampledDiffuseColor.rgb;
-float fd=clamp(1.-vViewPosition.z/520.,0.,1.);
-{vec3 nw=normalize(vNw);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638,hi2=smoothstep(30.,820.,vWp.y),k=.3;
-diffuseColor.rgb*=clamp(1.+sh*k,.82,1.14);diffuseColor.rgb*=1.-(1.-nw.y)*.2;
-diffuseColor.rgb*=mix(vec3(.94,.96,.99),vec3(1.09,1.075,1.05),hi2);}
-if(wat>.01){float rip=ns(vWp.xz*.09+uT*.13)+ns(vWp.xz*.23-uT*.19);diffuseColor.rgb*=1.+wat*(rip-1.)*.16;}`)
-        .replace('#include <opaque_fragment>', `
-outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);   // soft shade: slopes and shadows never go dark
-if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2.2;
-#include <opaque_fragment>`)
-        ;
-    });
+    const mt = this.soil(tex, 0);
     const m = new THREE.Mesh(g, mt);
-    m.position.set(t.x * W, 0, t.y * W); m.receiveShadow = true; return m;
+    m.position.set(t.x * W, 0, t.y * W); m.receiveShadow = true; m.renderOrder = -3; return m;
   }
   buildings(t) {
     const L = this.bld[t.k]; if (!L) return null;
@@ -436,17 +507,21 @@ export async function buildRailway(world, tracks, split, names, via, under) {
   for (const P of via[2]) if (P.length > 2) await lay(P, Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]), 0, { low: .03 });
   // level crossings: the road itself climbs over the rails, with its kerbs and stop lines; slim barriers on both sides
   const arms = [], ramps = world.ramps = []; { const rp = [], ri = [], kp = [], ki = [], gp = [], gi = [], sp = [], si = [], ep = [], ei = []; for (const [x, z, y0, a, r, w0, l, d, wide = 0] of world.via.n) {
-    const y = y0 * RELIEF, fx = Math.sin(r), fz = Math.cos(r), tx = Math.sin(a), tz = Math.cos(a), w = w0 - .6, H = w / 2, sn = Math.max(.42, Math.abs(tx * fz - tz * fx)), flat = (1.9 + wide) / sn, end = (13 + wide) / sn;
-    const top = u => { const k = Math.min(1, Math.max(0, (Math.abs(u) - flat) / (end - flat))), e = k * k * (3 - 2 * k), g = world.h(x + fx * end * Math.sign(u || 1), z + fz * end * Math.sign(u || 1)) - .75; return (y + .135) * (1 - e) + g * e; };
-    ramps.push([x, z, end, u => top(u), fx, fz]); let p = -1, q = -1, c = -1, e0 = -1, e1 = -1; const N = 22; for (let n = 0; n <= N; n++) { const u = (n / N * 2 - 1) * end, h = top(u), at = (o, dy) => [x + fx * u + fz * o, h + dy, z + fz * u - fx * o]; p = strip(rp, ri, p, [at(-H, 0), at(H, 0)]); q = strip(kp, ki, q, [at(-H - .5, 0), at(-H, 0)]); c = strip(kp, ki, c, [at(H, 0), at(H + .5, 0)]); e0 = strip(ep, ei, e0, [at(-H - 2.6, -1.7), at(-H - .5, 0)]); e1 = strip(ep, ei, e1, [at(H + .5, 0), at(H + 2.6, -1.7)]); }
+    const y = y0 * RELIEF, tx = Math.sin(a), tz = Math.cos(a), path = world.follow(x, z, r, 34); if (path.length < 6) continue; const mid = path.o, w = path.w || w0 - .6, H = w / 2;
+    let fx = path[mid][3], fz = path[mid][4]; const sn = Math.max(.42, Math.abs(tx * fz - tz * fx)), flat = (1.9 + wide) / sn + .6, end = Math.min(34, (13 + wide) / sn), pt = u => { const f = Math.max(0, Math.min(path.length - 1.001, mid + u / 1.5)), i = f | 0, t = f - i, a = path[i], b = path[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t]; };
+    const top = u => { const k = Math.min(1, Math.max(0, (Math.abs(u) - flat) / (end - flat))), e = k * k * (3 - 2 * k), [X, Z] = pt(u); return (y + .135) * (1 - e) + (world.hm(X, Z) + .02) * e; };
+    // the same road, lifted over the rails along its own curve, with a soft bank on each side
+    const U0 = Math.max(-end, -mid * 1.5), U1 = Math.min(end, (path.length - 1 - mid) * 1.5), N = 30, P = []; let p = -1, q = -1, c = -1, e0 = -1, e1 = -1; for (let n = 0; n <= N; n++) { const u = U0 + (U1 - U0) * n / N, h = top(u), [X, Z, ux, uz] = pt(u), at = (o, dy) => [X + uz * o, h + dy, Z - ux * o], ft = o => { const v = at(o, 0); v[1] = Math.min(v[1], world.hm(v[0], v[2]) - .25); return v; }; P.push([X, Z, h]); p = strip(rp, ri, p, [at(-H, 0), at(H, 0)]); q = strip(kp, ki, q, [at(-H - .4, 0), at(-H, 0)]); c = strip(kp, ki, c, [at(H, 0), at(H + .4, 0)]); e0 = strip(ep, ei, e0, [ft(-H - 1.8), at(-H - .4, 0)]); e1 = strip(ep, ei, e1, [at(H + .4, 0), ft(H + 1.8)]); }
+    P.unshift([x, z, y + .135]); ramps.push(P);
     for (const o of [-.63, -.41, .41, .63]) { let g = -1; for (const v of [-1, 1]) { const m = v * (H / sn), X = x + tx * m, Z = z + tz * m, at = b => [X + tz * (o + b), y + .142, Z - tx * (o + b)]; g = strip(gp, gi, g, [at(-.045), at(.045)]); } }
     for (const s of [-1, 1]) {
-      const st = flat + 2.6, u = st * s, side = -s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) g = strip(sp, si, g, [[x + fx * v + fz * o0, top(v) + .02, z + fz * v - fx * o0], [x + fx * v + fz * o1, top(v) + .02, z + fz * v - fx * o1]]); }; line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
-      const o = side * (H + 1.05), px = x + fx * u + fz * o, pz = z + fz * u - fx * o, g = world.h(px, pz), py = Math.max(g, top(u) - .5), e = new THREE.Group(), P = (W, T, L, m, X, Y, Z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(W, T, L), m); b.position.set(X, Y, Z); b.rotation.z = rz; b.castShadow = true; e.add(b); };
+      const st = flat + 2.6, u = st * s, side = -s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) { const [X, Z, ux, uz] = pt(v); g = strip(sp, si, g, [[X + uz * o0, top(v) + .02, Z - ux * o0], [X + uz * o1, top(v) + .02, Z - ux * o1]]); } }, [bx, bz, vx, vz] = pt(u); line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
+      const o = side * (H + 1.05), px = bx + vz * o, pz = bz - vx * o, g = world.hm(px, pz), py = Math.max(g, top(u) - .5), e = new THREE.Group(), P = (W, T, L, m, X, Y, Z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(W, T, L), m); b.position.set(X, Y, Z); b.rotation.z = rz; b.castShadow = true; e.add(b); };
       P(.42, 1.15 + py - g, .42, M.platform, 0, .57 - (py - g) / 2, 0); P(.09, 2.7, .09, M.pole, .5 * side, 1.35, 0); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, .52); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, -.52); P(.62, .26, .1, M.dark, .5 * side, 1.95, 0);
-      e.position.set(px, py, pz); e.rotation.y = r; G.add(e); arms.push({ x: px, y: py + 1.02, z: pz, r: Math.atan2(-fz * side, fx * side), len: w + 1.3, l, d, u: 0 });
+      e.position.set(px, py, pz); e.rotation.y = Math.atan2(vx, vz); G.add(e); arms.push({ x: px, y: py + 1.02, z: pz, r: Math.atan2(-vz * side, vx * side), len: w + 1.3, l, d, u: 0 });
     } }
-    const road = std({ color: 0xf1f3f6 }), kerb = std({ color: 0xa7b1c0 }), gap = std({ color: 0x707a87 }), mark = std({ color: 0xa3adbb }); mk(rp, ri, road); mk(kp, ki, kerb); mk(gp, gi, gap); mk(sp, si, mark); mk(ep, ei, std({ color: 0xe9edf2 })); }
+    const pl = PAL[world.style], P = [], C = [], I = []; for (const [p, i, c] of [[ep, ei, pl.land], [kp, ki, pl.casing], [rp, ri, pl.road], [gp, gi, '#707a87'], [sp, si, pl.dash]]) { const b = P.length / 3, k = new THREE.Color(c); for (const v of p) P.push(v); for (let n = 0; n < p.length; n += 3) C.push(k.r, k.g, k.b); for (const v of i) I.push(v + b); }
+    if (I.length) { const g = new THREE.BufferGeometry(), n = P.length / 3; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, e = I[t + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[e] - P[a]) < (P[b] - P[a]) * (P[e + 2] - P[a + 2])) [I[t + 1], I[t + 2]] = [I[t + 2], I[t + 1]]; } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('rc', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('zo', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1)); g.setIndex(I); g.computeVertexNormals(); const o = new THREE.Mesh(g, world.soil(null, 3)); o.receiveShadow = o.userData.deck = true; G.add(o); } }
   const bar = new THREE.InstancedMesh(mergeColored(Array.from({ length: 6 }, (_, i) => [new THREE.BoxGeometry(.06, .1, 1 / 6).translate(0, 0, (i + .5) / 6), i & 1 ? [.8, .2, .24] : [.98, .98, .98]])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), Math.max(1, arms.length)); bar.castShadow = true; bar.frustumCulled = false; G.add(bar);
   const bq = new THREE.Quaternion(), be = new THREE.Euler(0, 0, 0, 'YXZ'), bm = new THREE.Matrix4(), bp = new THREE.Vector3(), bs = new THREE.Vector3(); let first = true;
   G.barriers = (dt, live) => { let ch = first; first = false; arms.forEach((a, i) => { let near = false; for (const o of live.values()) if (!o.t.bus) if (o.on && (o.t.l === 'S') === !!a.l || o.on && !a.l && o.w.d < split * tracks[0].step) if (Math.abs(o.w.d - a.d) < 60 || (a.d - o.w.d) * o.dir > 0 && Math.abs(o.w.d - a.d) < 420) { near = true; break; } const t = near ? 1 : 0; if (a.u !== t || ch) { const v = a.u + Math.sign(t - a.u) * Math.min(Math.abs(t - a.u), dt * .32); a.u = v; ch = true; const e = v * v * (3 - 2 * v); bar.setMatrixAt(i, bm.compose(bp.set(a.x, a.y, a.z), bq.setFromEuler(be.set(-(1 - e) * 1.42, a.r, 0)), bs.set(1, 1, a.len))); } }); if (ch) bar.instanceMatrix.needsUpdate = true; };

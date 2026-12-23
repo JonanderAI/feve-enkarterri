@@ -19,7 +19,7 @@
 - **Como una app.** Se instala en el móvil y se abre a pantalla completa.
 - **En castellano y en euskera.** Según el idioma del móvil, y se puede cambiar.
 
-<div align="center"><img src="docs/movil.png" alt="Cuatro pantallas en el móvil: próximas salidas, un tren, un bus y un viaje"></div>
+<div align="center"><img src="docs/movil.png" alt="Cuatro pantallas en el móvil: próximas salidas, un tren, un bus y el horario por horas"></div>
 
 ## Los vehículos
 

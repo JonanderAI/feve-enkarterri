@@ -129,7 +129,7 @@ sun.color.set('#fffaf2'); sun.intensity = 2.15; hemi.color.set('#f3f7ff'); hemi.
 const SUN = new THREE.Vector3(-.62, .74, .5).normalize(); let glowIn = .12;
 function light(dist) {
   sun.position.copy(ctl.target).addScaledVector(SUN, 6000); sun.target.position.copy(ctl.target); scene.fog.near = Math.max(9000, dist * 1.25); scene.fog.far = Math.max(60000, dist * 3.4);
-  const s = clamp(dist * 1.05, 90, 5200), c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; c.near = 100; c.far = 14000; c.updateProjectionMatrix(); sun.shadow.normalBias = clamp(s / 900, .08, 3);
+  const s = clamp(dist * 1.05, 90, 5200), c = sun.shadow.camera; c.left = c.bottom = -s; c.right = c.top = s; { const r = Math.max(420, s * 2.6); c.near = Math.max(50, 6000 - r); c.far = 6000 + r; sun.shadow.bias = -.2 * Math.max(1, s / 90) / r; } c.updateProjectionMatrix(); sun.shadow.normalBias = clamp(s / 700, .14, 3);
   glowIn += ((live.get(sel)?.tun ? 1 : .12) - glowIn) * .12; setTrainNight(glowIn);
 }
 
@@ -185,7 +185,7 @@ function syncTrains(c) {
 
 // ---------- pins
 const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)])].map((s, i) => {
-  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st'); const em = el('em', '', name(s)); b.append(em, el('i')); b.onclick = () => { setMe(townOf[s]); show('here'); }; $('pins').append(b);
+  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st'); const em = el('em', '', name(s)); b.append(em, el('i')); b.classList.toggle('two', !!towns.get(townOf[s])?.bus); b.onclick = () => { setMe(townOf[s]); show('here'); }; $('pins').append(b);
   const rank = { '05451': 0, '05467': 0, '05483': 0, '05497': 0, '05473': 1, '05457': 1, '05485': 1, '05471': 2, '05475': 2, '05487': 2, '05463': 2 }[s] ?? 3;
   const n = tracks[l].at(stopD[l][s] + 40); return { s, l, d: stopD[l][s], p: p.clone(), b, rank, yaw: Math.atan2(n.x - p.x, n.z - p.z) };
 }).sort((a, b) => a.rank - b.rank), byMe = () => [...stations].sort((a, b) => (b.s === me) - (a.s === me));
@@ -300,14 +300,14 @@ const buzz = () => { try { navigator.vibrate?.(8); } catch { } };
 const TABS = ['here', 'dep', 'run', 'full', 'set'], fresh = p => { p.classList.remove('still'); setTimeout(() => p.classList.add('still'), 700); };
 function show(t) {
   tab = t; document.querySelector('nav').style.setProperty('--i', TABS.indexOf(t)); document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
-  for (const k of TABS) $('p-' + k).hidden = k !== t; fresh($('p-' + t)); sheet.classList.toggle('wide', t === 'full'); if (mobile.matches) setH(t === 'full' ? 2 : 1); draw();
+  for (const k of TABS) $('p-' + k).hidden = k !== t; fresh($('p-' + t)); sheet.classList.toggle('wide', t === 'full' && fullView); if (mobile.matches) setH(t === 'full' ? 2 : 1); draw();
   if (t === 'full') requestAnimationFrame(() => { const n = document.querySelector('tr.my td.nx') || document.querySelector('td.nx'), h = $('tt').querySelector('tbody th'); if (n) $('tt').scrollLeft = n.offsetLeft - h.offsetWidth - 60; });
 }
-function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; $('detail').style.display = detail ? 'contents' : 'none'; $('detail').hidden = !detail; sheet.classList.toggle('wide', !detail && tab === 'full'); if (mobile.matches && (detail || tab !== 'full')) setH(1); if (!detail) fresh($('p-' + tab)); }
+function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; $('detail').style.display = detail ? 'contents' : 'none'; $('detail').hidden = !detail; sheet.classList.toggle('wide', !detail && tab === 'full' && fullView); if (mobile.matches && (detail || tab !== 'full')) setH(1); if (!detail) fresh($('p-' + tab)); }
 let introAt = 0;                                 // when the opening view hands over to the close one
 function select(id, v) { const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'both'); introAt = v ? 0 : performance.now() + (calm ? 0 : 2900); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
 function deselect() { sel = still = null; busRoute(null); if (mode !== 'free') setMode('free'); view(false); draw(); }
-const badge = t => { const b = el('span', 'bd'); b.append(t.badge); return b; };
+const badge = t => { const b = el('span', 'bd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${t.bus ? 'bus' : 'tren'}"/></svg>`; b.append(t.badge); return b; };
 const eta = m => { if (m < .7) return _t('ahora'); m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const lateTxt = o => o?.mute && !o.gps ? _t('sin señal') : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : _t('puntual');
 // one look for every state: late, on time, cancelled, no signal
@@ -391,6 +391,20 @@ function drawDeps(c) {
   else if (today && old.length === L.length && !showPast) out.append(el('p', 'empty', _t('Hoy ya no queda ninguno. Elige otro día.')));
   $('deps').replaceChildren(out);
 }
+// a stop's timetable the way it hangs on the post: one row per hour, minutes in a line
+let fullView = store.get('tabla') === '1';
+function drawHours(c) {
+  const v = $('dir').value, d = $('day2').value, today = d === c.day, bus = v.startsWith('b:'), [, line, dest] = v.split(':'), [l, r] = v, S = l === 'B' ? H.B : H.S, ord = r === '1' ? [...S].reverse() : S;
+  const T = bus ? busesOn(d).filter(t => t.badge === line && t.dest === dest) : trainsOn(d).filter(t => t.l === l && ord.indexOf(t.s.at(-1)[0]) > ord.indexOf(t.s[0][0])), mine = T.some(t => { const i = callOf(t, me); return i >= 0 && i < t.s.length - 1; });
+  const L = T.map(t => [t, mine ? callOf(t, me) : 0]).filter(([t, i]) => i >= 0 && i < t.s.length - 1).map(([t, i]) => ({ t, i, m: t.s[i][2], late: today ? Math.max(0, Math.round(lateOf(t, d))) : 0 })).sort((a, b) => a.m - b.m), out = document.createDocumentFragment();
+  if (!L.length) { $('tt').replaceChildren(el('p', 'empty', _t(bus ? 'Ese día no hay buses en este sentido.' : 'Ese día no hay trenes en este sentido.'))); return; }
+  const passed = x => today && (x.m + x.late < c.min || hasPassed(live.get(x.t.n + d), x.i)), nx = today ? L.find(x => !passed(x) && !isGone(x.t, d)) : null;
+  { const h = el('p', 'hw'); h.append(el('strong', '', _t('Salidas de {0}', mine ? townName(me) : name(L[0].t.s[0][0]))), el('span', '', _t('Primero {0}, último {1}', hm(L[0].m), hm(L.at(-1).m)))); out.append(h); }
+  const g = new Map(); for (const x of L) { const k = Math.floor(x.m / 60); if (!g.has(k)) g.set(k, []); g.get(k).push(x); } const box = el('div', 'hrs'); box.style.setProperty('--k', L[0].t.color);
+  { const old = L.filter(passed).length; if (old) { const b = el('button', 'more', showPast ? _t('Ocultar los que ya han salido') : _t('Ver {0} que ya han salido', old)); b.onclick = () => { showPast = !showPast; draw(); }; box.append(b); } if (old === L.length && !showPast) box.append(el('p', 'empty', _t('Hoy ya no queda ninguno. Elige otro día.'))); }
+  for (const [k, X] of g) { if (!showPast && X.every(passed)) continue; const row = el('div', 'hr' + (X.every(passed) ? ' past' : '') + (today && k === Math.floor(c.min / 60) ? ' now' : '')), q = el('div'); row.append(el('b', '', String(k % 24)), q); for (const x of X) { const cx = isGone(x.t, d), b = el('button', (x === nx ? 'nx' : passed(x) ? 'past' : '') + (cx ? ' cx' : ''), hm(x.m).split(':')[1]); if (x.late && !passed(x) && !cx) b.append(el('sup', '', '+' + x.late)); b.setAttribute('aria-label', hm(x.m) + (cx ? ', ' + _t('cancelado') : '')); b.onclick = () => open(x.t, d); q.append(b); } box.append(row); }
+  out.append(box); const y = $('tt').scrollTop; $('tt').replaceChildren(out); $('tt').scrollTop = y;
+}
 function drawBusTable(c) {
   const [, line, dest] = $('dir').value.split(':'), d = $('day2').value, T = busesOn(d).filter(t => t.badge === line && t.dest === dest), order = []; for (const p of [...new Set(T.map(t => t.p))].sort((a, b) => busPat[b].st.length - busPat[a].st.length)) { let at = -1; for (const s of busPat[p].st) { const k = order.indexOf(s); if (k >= 0) at = k; else order.splice(++at, 0, s); } }
   if (!T.length) { $('tt').replaceChildren(el('p', 'empty', _t('Ese día no hay buses en este sentido.'))); return; }
@@ -398,6 +412,7 @@ function drawBusTable(c) {
   tb.append(bd); const x = $('tt').scrollLeft, y = $('tt').scrollTop; $('tt').replaceChildren(tb); $('tt').scrollLeft = x; $('tt').scrollTop = y;
 }
 function drawTable(c) {
+  $('ways').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', fullView === !!i)); $('ways').style.setProperty('--i', +fullView); $('tt').classList.toggle('grid', fullView); $('sheet').classList.toggle('wide', fullView && tab === 'full'); if (!fullView) return drawHours(c);
   if ($('dir').value.startsWith('b:')) return drawBusTable(c); const [l, r] = $('dir').value, d = $('day2').value, S = l === 'B' ? H.B : H.S, order = r === '1' ? [...S].reverse() : S, T = trainsOn(d).filter(t => t.l === l && order.indexOf(t.s.at(-1)[0]) > order.indexOf(t.s[0][0]));
   const ids = idsOf(me), R = order.map(s => [s, T.map(t => t.s.find(q => q[0] === s)?.[2])]).filter(v => v[1].some(q => q != null)), key = t => (t.s.find(x => x[0] === (l === 'B' ? '05467' : '05484')) || t.s[0])[2], ix = T.map((t, i) => i).sort((a, b) => key(T[a]) - key(T[b]));
   const tb = el('table'), th = el('thead'), hr = el('tr'); hr.append(el('th', '', _t('Estación'))); ix.forEach(i => hr.append(el('th', isGone(T[i], d) ? 'cx' : '', T[i].n))); th.append(hr); const bd = el('tbody');
@@ -406,7 +421,7 @@ function drawTable(c) {
 }
 function drawDetail() {
   const o = live.get(sel), t = o?.t || still?.[0]; if (!t) return; sheet.style.setProperty('--k', t.color);
-  $('dbd').textContent = t.badge; $('dt').textContent = t.dest;
+  $('dbd').replaceChildren(...badge(t).childNodes); $('dt').textContent = t.dest;
   const off = !o && isGone(t, still?.[1]), tg = $('dtag'); $('detail').classList.toggle('off', off); tg.replaceChildren(); { const g = off ? cancelTag() : o ? tagOf(o) : ''; if (g) tg.append(g); }
   $('state').hidden = !!o?.on; if (!o?.on) $('state').textContent = o ? status(o) : off ? _t('Hoy no circula') : dayLabel(still[1]);
   $('tele').hidden = $('sub').hidden = !o?.on; if (!o?.on) subTab(0); $('cams').classList.toggle('no', !o?.on);
@@ -474,12 +489,13 @@ function drawFavs(c) {
 }
 const short = s => name(s).replace(BIOL, BIO).replace(' Zorrozgoiti', '').replace(' Hospital', '').replace(' de Trucios', '');
 for (const k of ['from', 'to']) $(k).onchange = () => { store.set(k, $(k).value); fresh($('p-dep')); draw(); };
-$('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw;
+$('day').onchange = () => { $('day2').value = $('day').value; draw(); }; $('day2').onchange = () => { $('day').value = $('day2').value; draw(); }; $('dir').onchange = draw; $('ways').querySelectorAll('button').forEach((b, i) => { b.onclick = () => { fullView = !!i; store.set('tabla', +fullView); draw(); }; });
+$('flip').onclick = () => { const v = $('dir').value, o = $('dir'); let n = null; if (v[0] !== 'b' || v[1] !== ':') n = v[0] + (v[1] === '0' ? 1 : 0); else { const [, L, D] = v.split(':'), A = [...o.options].filter(q => q.value.startsWith(`b:${L}:`)).map(q => q.value); n = A[(A.indexOf(v) + 1) % A.length]; } o.value = n; o.dispatchEvent(new Event('change')); };
 $('swap').onclick = () => { const a = $('from').value, s = $('swap'); $('from').value = $('to').value; $('to').value = a; store.set('from', $('from').value); store.set('to', a); s.classList.remove('t'); void s.offsetWidth; s.classList.add('t'); fresh($('p-dep')); draw(); };
 // one selector for what is shown: both, trains or buses
 const KINDS = { ambos: _t('Bus y tren'), bus: _t('Bus'), tren: _t('Tren') }, kindIc = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${k}"/></svg>`;
 const kindOpen = on => { $('kmenu').hidden = !on; $('kbtn').setAttribute('aria-expanded', on); };
-function kindUi() { $('kbtn').innerHTML = `${kindIc(kinds)}<span>${KINDS[kinds]}</span>${icon('down')}`; for (const b of $('kmenu').children) b.setAttribute('aria-checked', b.dataset.k === kinds); }
+function kindUi() { document.body.classList.toggle('k-bus', kinds === 'bus'); document.body.classList.toggle('k-tren', kinds === 'tren'); $('kbtn').innerHTML = `${kindIc(kinds)}<span>${KINDS[kinds]}</span>${icon('down')}`; for (const b of $('kmenu').children) b.setAttribute('aria-checked', b.dataset.k === kinds); }
 $('kmenu').replaceChildren(...Object.keys(KINDS).map(k => { const b = el('button'); b.dataset.k = k; b.role = 'menuitemradio'; b.innerHTML = `<i>${kindIc(k)}</i><span>${KINDS[k]}</span>`; b.onclick = () => { kinds = k; kindOpen(false); $('kbtn').focus(); const o = live.get(sel); if (o && !kindOn(o.t)) deselect(); store.set('ver', k); buzz(); kindUi(); if (gpsAt) drawNotes(); draw(); }; return b; }));
 $('kbtn').onclick = () => kindOpen($('kmenu').hidden); addEventListener('pointerdown', e => { if (!$('kinds').contains(e.target)) kindOpen(false); }); $('kinds').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('kmenu').hidden) { e.stopPropagation(); kindOpen(false); $('kbtn').focus(); } }); kindUi();
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { show(b.dataset.t); if (b.dataset.t === 'here') goMe(); });
@@ -567,13 +583,18 @@ function dig(dt) {
 }
 const flash = new THREE.PointLight(0x9fc4ff, 0, 60, 1.6), arc = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xcfe2ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, map: world.mats.lampGlow.map })); scene.add(flash, arc);
 function sparks() { const o = live.get(sel), on = o?.on && !calm && mode !== 'cab' && !o.w.stop && o.t.l === 'B' && o.tun && Math.random() < .045; arc.visible = on; flash.intensity = on ? 90 : 0; if (on) { const p = o.g.userData.a.position; arc.position.set(p.x, p.y + 5.1 * o.scale, p.z); arc.scale.setScalar((1 + Math.random() * 2) * o.scale); flash.position.copy(arc.position); } }
-// lowers quality on slow devices instead of stuttering
-let idleNow = false, slow = 0, pt = 0, q0 = 0, readyAt = 1e12;
+// quality follows the machine: it climbs while frames come easily, steps back when they do not, and remembers where it settled
+const TIER = [{ hi: .9, lo: .8, sh: 0, mp: 1.6 }, { hi: 1.25, lo: 1, sh: 1024, mp: 2.6 }, { hi: 1.7, lo: 1.25, sh: 2048, mp: 4.5 }, { hi: 2.3, lo: 1.6, sh: 2048, mp: 8 }, { hi: 3, lo: 2, sh: 4096, mp: 13 }];
+let idleNow = false, pt = 0, ql = clamp(+(store.get('q') ?? 2), 0, 4), qcap = 4, readyAt = 1e12, fn = 0, fs = 0, good = 0, moved = 0, before = 0;
 function perf(t) {
-  const d = t - pt; pt = t; if (d > 200 || idleNow || q0 > 1 || document.hidden) return false; slow = slow * .97 + d * .03; if (t - readyAt < 7000 || slow < 36) return false;
-  q0++; slow = 16; readyAt = t; if (q0 === 1) sun.shadow.mapSize.set(1024, 1024); else { sun.castShadow = false; } sun.shadow.map?.dispose(); sun.shadow.map = null; document.body.classList.add('lite'); return true;
+  const d = t - pt; pt = t; if (d > 200 || idleNow || tween || document.hidden || t < readyAt + 1500) { fn = fs = 0; return false; } fs += d; if (++fn < 75) return false; const avg = fs / fn; fn = fs = 0;
+  if (moved < 0 && avg > before * .9) { moved = 0; qcap = ++ql; before = 1e9; return tier(t); }   // fewer pixels did not help, so the limit is elsewhere: put them back
+  if (moved > 0 && avg > 21 && avg > before * 1.15) { moved = 0; qcap = --ql; return tier(t); }
+  moved = 0; good = avg < 17.6 ? good + 1 : 0; if (avg > 29 && ql > 0 && before < 1e9) { before = avg; moved = -1; qcap = Math.min(qcap, --ql); return tier(t); } if (good > 1 && ql < qcap) { before = avg; good = 0; moved = 1; ql++; return tier(t); } return false;
 }
-function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, [mobile.matches ? 1.6 : 1.75, 1.15, .9][q0] ?? 1)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (mobile.matches) setH(hs); }
+function tier(t) { readyAt = t; store.set('q', ql); const q = TIER[ql]; sun.castShadow = q.sh > 0; if (q.sh && sun.shadow.mapSize.x !== q.sh) { sun.shadow.mapSize.set(q.sh, q.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } document.body.classList.toggle('lite', ql < 2); return true; }
+function resize() { const q = TIER[ql], d = devicePixelRatio || 1; renderer.setPixelRatio(Math.min(d > 1.4 ? Math.min(d, q.hi) : d * q.lo, Math.sqrt(q.mp * 1e6 / (innerWidth * innerHeight)))); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (mobile.matches) setH(hs); }
+tier(1e12);
 addEventListener('resize', resize); resize();
 ctl.target.set(18500, 80, 8600); cam.position.copy(ctl.target).add(offset(33000, .7, .5));
 let prev = performance.now(), tick = 0, tl = 0, tu = 0;
