@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jonanderai.github.io/feve-enkarterri/sitemap.xml

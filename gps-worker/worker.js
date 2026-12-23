@@ -5,9 +5,15 @@ const ALERTS = 'https://gtfsrt.renfe.com/alerts.json';
 const CORS = { 'access-control-allow-origin': '*' };
 const LINES = ['C4', 'C5'];
 const TRIP = /^60\d{2}[A-Z](\d+)(C4|C5)$/;       // 60 = Bilbao; the train number sits between the date code and the line
-const STATIONS = ['LA CONCORDIA', 'CONCORDIA', 'AMETZOLA', 'BASURTO', 'ZORROTZA ZORROZGOITI', 'ZORROZGOITI', 'SANTA AGUEDA', 'KASTREXANA', 'IRAUREGUI', 'ZARAMILLO', 'LA QUADRA', 'SODUPE', 'ARTXUBE', 'LAMBARRI', 'GUENES', 'GUEÑES', 'ARANGUREN', 'IBARRA', 'LA HERRERA', 'BALMASEDA', 'LA CALZADA', 'MIMETIZ', 'TRASLAVIÑA', 'ARTZENTALES', 'VILLAVERDE', 'KARRANTZA', 'CARRANZA'];
+// how Renfe writes each station in its notices -> its name on the page
+const STATIONS = { 'CONCORDIA': 'Bilbao La Concordia', 'AMETZOLA': 'Ametzola', 'BASURTO': 'Basurto Hospital', 'ZORROZGOITI': 'Zorrotza Zorrozgoiti', 'SANTA AGUEDA': 'Santa Águeda', 'KASTREXANA': 'Kastrexana', 'IRAUREGUI': 'Irauregui', 'ZARAMILLO': 'Zaramillo', 'LA QUADRA': 'La Quadra', 'SODUPE': 'Sodupe', 'ARTXUBE': 'Artxube', 'LAMBARRI': 'Lambarri', 'GUENES': 'Güeñes', 'ARANGUREN': 'Aranguren', 'ZALLA': 'Zalla', 'IBARRA': 'Ibarra', 'LA HERRERA': 'La Herrera', 'BALMASEDA': 'Balmaseda', 'LA CALZADA': 'La Calzada', 'MIMETIZ': 'Mimetiz', 'TRASLAVINA': 'Traslaviña', 'ARTZENTALES': 'Artzentales', 'VILLAVERDE': 'Villaverde de Trucios', 'KARRANTZA': 'Karrantza', 'CARRANZA': 'Karrantza' };
+const KINDS = [
+  ['cut', /suspendid|interrump|cortad|sin servicio|autob[uú]s|suprimid|cancelad|huelga/i],
+  ['delay', /demora|retras/i],
+  ['access', /ascensor|escalera|acceso|andén|anden/i]
+];
 
-const plain = s => s.toUpperCase().replace(/[ÁÄ]/g, 'A').replace(/[ÉË]/g, 'E').replace(/[ÍÏ]/g, 'I').replace(/[ÓÖ]/g, 'O').replace(/[ÚÜ]/g, 'U');
+const plain = s => s.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 // Renfe timestamps are local Madrid time without an offset
 export function madridToIso(local) {
@@ -27,10 +33,13 @@ export function build(fleet, trips, alerts, now = Date.now() / 1000) {
     const text = alert?.descriptionText?.translation?.[0]?.text; if (!text) return [];
     if (alert.activePeriod?.length && !alert.activePeriod.some(p => (!p.start || p.start <= now) && (!p.end || p.end >= now))) return [];
     const routes = (alert.informedEntity || []).map(e => /^60T\d+(C\d)$/.exec(e.routeId || '')?.[1]).filter(Boolean);
-    const here = STATIONS.some(s => plain(text).startsWith(plain(s))), ours = routes.length > 0 && routes.every(r => LINES.includes(r));
-    return here || ours ? [text.split('//').at(-1).trim()] : [];   // the text comes in Basque // Spanish
+    const head = plain(text), key = Object.keys(STATIONS).find(k => head.startsWith(k) || head.startsWith('LA ' + k) || head.startsWith('BILBAO LA ' + k)), ours = routes.length > 0 && routes.every(r => LINES.includes(r));
+    if (!key && !ours) return [];
+    // Basque first, then Spanish, split by // or by a wide gap; the station in capitals goes to its own field
+    const es = (text.includes('//') ? text.split('//') : text.trim().split(/\s{2,}/)).at(-1).trim().replace(/^[A-ZÁÉÍÓÚÜÑ\s-]{4,}\.\s*/, '');
+    return [{ kind: KINDS.find(k => k[1].test(es))?.[0] || 'info', station: key ? STATIONS[key] : null, text: es, since: alert.activePeriod?.[0]?.start ? new Date(alert.activePeriod[0].start * 1000).toISOString() : null }];
   });
-  return { at: madridToIso(fleet.fechaActualizacion), trains, cancelled: [...new Set(cancelled)], notices: [...new Set(notices)] };
+  return { at: madridToIso(fleet.fechaActualizacion), trains, cancelled: [...new Set(cancelled)], notices: notices.filter((n, i) => notices.findIndex(m => m.text === n.text) === i) };
 }
 
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 15, cacheEverything: true } }); if (!r.ok) throw new Error(`Renfe ${r.status}`); return r.json(); };

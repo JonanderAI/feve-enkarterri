@@ -1,47 +1,49 @@
-// Loading scene: the train crosses an endless model landscape while the real map is being built.
+// Loading scene: a round table-top layout, with the train going round it while the real map is being built.
 import * as THREE from 'three';
-import { makeTrain, setTrainNight } from './trenes.js';
+import { makeTrain, setTrainNight, setDoors } from './trenes.js';
 import { mergeColored } from './mundo.js';
 
-const L = 420, TAU = Math.PI * 2;
-const px = z => 15 * Math.sin(z / L * TAU * 2) + 8 * Math.sin(z / L * TAU + 1), py = z => 1.4 * Math.sin(z / L * TAU * 2 + .6);
-const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const valley = z => { z = ((z % L) + L) % L; return smooth(210, 245, z) * (1 - smooth(305, 340, z)); };
-function ground(x, z) {
-  const d = Math.abs(x - px(z)), hills = 4 + 5 * Math.sin(x * .045 + 1) * Math.cos(z / L * TAU * 3) + 7 * smooth(26, 85, d) * (1.1 + Math.sin(z / L * TAU * 4 + x * .03)), near = smooth(5, 24, d), v = valley(z);
-  return (py(z) - .75) * (1 - near) + hills * near - v * (13 + 3 * Math.sin(x * .06)) * (1 - .35 * smooth(20, 70, d)) + (v > .02 ? 0 : 0);
-}
+const R = 40, DISC = 58, TAU = Math.PI * 2, LEN = R * TAU;       // loop radius, table radius, loop length in metres
+const RIVER = [1.02, .17];                                        // its centre angle and half width
+const at = (a, r, y, o) => o.set(Math.cos(a) * r, y, Math.sin(a) * r);
 
 export function startLoader(renderer) {
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 1, .5, 600), sky = 0xeef1f5; scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 70, 190);
-  const sun = new THREE.DirectionalLight(0xfff6e6, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 10, far: 220 }); sun.shadow.normalBias = .15; scene.add(sun, sun.target, new THREE.HemisphereLight(0xf6f9ff, 0xc3c8d2, 2.1));
-  const std = o => new THREE.MeshStandardMaterial({ roughness: .95, side: THREE.DoubleSide, ...o }), M = { land: std({ color: 0xe4e8ea, side: THREE.FrontSide }), bed: std({ color: 0x565c65 }), edge: new THREE.MeshBasicMaterial({ color: 0xffffff }), rail: std({ color: 0xc9ced3, metalness: .7, roughness: .25 }), stone: std({ color: 0xf6f7f8 }), vc: std({ vertexColors: true, flatShading: true }), stripe: new THREE.MeshBasicMaterial({ color: 0x7c1f63 }), river: new THREE.MeshBasicMaterial({ color: 0xbcd6ea }) };
-  const part = new THREE.Group(), mesh = (p, i, m) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(i); g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = m === M.stone; part.add(o); };
-  { const p = [], ix = [], NX = 70, NZ = 120; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const z = j / NZ * L, u = i / NX * 2 - 1, x = px(z) + Math.sign(u) * Math.pow(Math.abs(u), 1.5) * 130; p.push(x, ground(x, z), z); } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i; ix.push(a, a + NX + 1, a + 1, a + 1, a + NX + 1, a + NX + 2); } mesh(p, ix, M.land); }
-  const strip = (pts, m, z0 = 0, z1 = L) => { const p = [], ix = [], k = pts.length; let r = 0; for (let z = z0; z <= z1 + .01; z += 3, r++) { const dx = px(z + .5) - px(z - .5), l = Math.hypot(dx, 1), nx = 1 / l, nz = -dx / l; for (const [o, y] of pts) p.push(px(z) + nx * o, py(z) + y, z + nz * o); if (r) for (let a = 0; a < k - 1; a++) { const b = (r - 1) * k + a; ix.push(b, b + k, b + 1, b + 1, b + k, b + k + 1); } } mesh(p, ix, m); };
-  strip([[-3.6, -2], [-1.9, 0], [1.9, 0], [3.6, -2]], M.bed); strip([[-1.95, .03], [-1.75, .03]], M.edge); strip([[1.75, .03], [1.95, .03]], M.edge); strip([[-.13, .035], [.13, .035]], M.stripe);
-  for (const g of [-.52, .52]) strip([[g - .06, .04], [g - .04, .2], [g + .04, .2], [g + .06, .04]], M.rail); strip([[-2.9, .9], [-2.5, .9], [-2.5, -.1], [2.5, -.1], [2.5, .9], [2.9, .9], [2.9, -1.7], [-2.9, -1.7], [-2.9, .9]], M.stone, 216, 336);
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), inst = (g, m, A) => { const o = new THREE.InstancedMesh(g, m, A.length), X = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); A.forEach(([x, y, z, r, s, sy], i) => o.setMatrixAt(i, X.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r), new THREE.Vector3(s, sy ?? s, s)))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; part.add(o); };
-  const yaw = z => Math.atan2(px(z + .5) - px(z - .5), 1), T = [], P = [], W = [], H = [], K = []; let seed = 5; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let z = 0; z < L; z += .7) T.push([px(z), py(z) + .02, z, yaw(z), 1]); for (let z = 222; z < 334; z += 14) { const y = ground(px(z) + 6, z) - 4; P.push([px(z), y, z, yaw(z), 1, py(z) - 1.6 - y]); } for (let z = 6; z < L; z += 28) K.push([px(z) + 3 * Math.cos(yaw(z)), py(z) - .6, z - 3 * Math.sin(yaw(z)), yaw(z), 1]);
-  for (let i = 0; i < 330; i++) { const z = R() * L, s = R() < .5 ? -1 : 1, x = px(z) + s * (11 + R() * R() * 95); (R() < .6 ? W : H).push([x, ground(x, z) - .2, z, R() * 6, .5 + R() * .55]); }
-  inst(box(1.9, .12, .26, 0, .04, 0), std({ color: 0xaab0b9 }), T); inst(new THREE.BoxGeometry(1.8, 1, 3.8).translate(0, .5, 0), M.stone, P);
-  inst(mergeColored([[box(.2, 7.6, .2, 0, 3.8, 0), [.72, .75, .79]], [box(3, .08, .08, -1.5, 6.9, 0), [.72, .75, .79]]]), M.vc, K);
-  const g1 = [.8, .87, .82], g2 = [.88, .93, .88], tr = [.8, .74, .68]; inst(mergeColored([[new THREE.ConeGeometry(2.6, 5.4, 7).translate(0, 4.6, 0), g1], [new THREE.ConeGeometry(1.9, 4.6, 7).translate(0, 7.6, 0), g2], [new THREE.CylinderGeometry(.3, .4, 2.4, 6).translate(0, 1.2, 0), tr]]), M.vc, W);
-  inst(mergeColored([[new THREE.IcosahedronGeometry(2.6, 0).translate(0, 4.8, 0), g1], [new THREE.IcosahedronGeometry(1.8, 0).translate(1.5, 5.9, .4), g2], [new THREE.CylinderGeometry(.3, .4, 3, 6).translate(0, 1.5, 0), tr]]), M.vc, H);
-  const roof = new THREE.CylinderGeometry(.01, 4.6, 2.6, 4).rotateY(Math.PI / 4).scale(1, 1, 1.35), C = []; for (const [z, o] of [[40, 15], [56, 21], [66, 14], [150, -16], [164, -22], [176, -15], [372, 16], [388, -17], [392, 24]]) { const x = px(z) + o; C.push([x, ground(x, z) - .8, z, yaw(z), 1]); } inst(mergeColored([[box(6, 5.6, 8.4, 0, 2.8, 0), [.98, .97, .95]], [roof.translate(0, 6.9, 0), [.86, .55, .43]], [box(1.1, 1.3, .1, -1.5, 3.6, 4.22), [.42, .5, .56]], [box(1.1, 1.3, .1, 1.5, 3.6, 4.22), [.42, .5, .56]], [box(.1, 1.3, 1.1, 3.02, 3.6, 2), [.42, .5, .56]], [box(.1, 1.3, 1.1, 3.02, 3.6, -2), [.42, .5, .56]], [box(.1, 1.3, 1.1, -3.02, 3.6, 2), [.42, .5, .56]], [box(.1, 1.3, 1.1, -3.02, 3.6, -2), [.42, .5, .56]]]), M.vc, C);
-  const river = new THREE.Mesh(new THREE.PlaneGeometry(300, 24).rotateX(-Math.PI / 2), M.river); river.position.set(0, -13.6, 275); part.add(river);
-  for (const k of [-1, 0, 1]) { const c = part.clone(); c.position.z = k * L; scene.add(c); }
-  const train = makeTrain(3600, 'Karrantza'), u = train.userData; scene.add(train); for (const x of u.xray) x.visible = false; setTrainNight(.25);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), t0 = performance.now(); let d = 20, prev = t0, v = 6, run = true, out = 0;
-  const at = (z, o) => o.set(px(z), py(z), z);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 1, 900); scene.background = new THREE.Color(0xeef1f5);
+  const sun = new THREE.DirectionalLight(0xfffaf2, 2.2); sun.position.set(-70, 95, 48); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 10, far: 260 }); sun.shadow.normalBias = .12; sun.shadow.radius = 4; scene.add(sun, new THREE.HemisphereLight(0xf6f9ff, 0xc3c8d2, 2.1));
+  const std = o => new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide, ...o }), world = new THREE.Group(); scene.add(world);
+  const M = { land: std({ color: 0xe9edf1 }), side: std({ color: 0xd3d9e0 }), base: std({ color: 0xffffff }), bed: std({ color: 0xbfc6d0 }), tie: std({ color: 0xf2f4f7 }), rail: std({ color: 0x8b939c, metalness: .6, roughness: .3 }), white: std({ color: 0xf8f9fa }), water: std({ color: 0xa9cfea, roughness: .25 }), vc: std({ vertexColors: true, flatShading: true }) };
+  const add = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; world.add(o); return o; };
+
+  // table: a disc with a river channel cut out of it
+  const [ra, rw] = RIVER, top = new THREE.Shape(); { const n = 90; for (let i = 0; i <= n; i++) { const a = ra + rw + (TAU - rw * 2) * i / n; i ? top.lineTo(Math.cos(a) * DISC, Math.sin(a) * DISC) : top.moveTo(Math.cos(a) * DISC, Math.sin(a) * DISC); } for (const [r, k] of [[44, .8], [30, 1.05], [18, 1.5]]) top.lineTo(Math.cos(ra - rw * k) * r, Math.sin(ra - rw * k) * r); top.lineTo(Math.cos(ra - .1) * 9, Math.sin(ra - .1) * 9); top.lineTo(Math.cos(ra + .5) * 10, Math.sin(ra + .5) * 10); for (const [r, k] of [[18, 1.5], [30, 1.15], [44, 1.2]]) top.lineTo(Math.cos(ra + rw * k) * r, Math.sin(ra + rw * k) * r); }
+  add(new THREE.ExtrudeGeometry(top, { depth: 4.4, bevelEnabled: false, curveSegments: 90 }).rotateX(Math.PI / 2), [M.land, M.side]);
+  add(new THREE.CylinderGeometry(DISC - .3, DISC - .3, .4, 96).translate(0, -3.2, 0), M.water, false); add(new THREE.CylinderGeometry(DISC + 1.6, DISC + 1.6, 1.6, 120).translate(0, -5.2, 0), M.base);
+
+  // track, a swept ring per part
+  const ring = (pts, m, a0 = 0, a1 = TAU) => { const n = Math.ceil((a1 - a0) / TAU * 180), p = [], ix = [], k = pts.length; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; for (const [o, y] of pts) p.push(Math.cos(a) * (R + o), y, Math.sin(a) * (R + o)); if (i) for (let j = 0; j < k - 1; j++) { const b = (i - 1) * k + j; ix.push(b, b + k, b + 1, b + 1, b + k, b + k + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return add(g, m); };
+  ring([[-2.7, 0], [-1.6, .55], [1.6, .55], [2.7, 0]], M.bed, ra + rw * 1.15, ra - rw * 1.15 + TAU); ring([[-2.6, 1.3], [-2.3, 1.3], [-2.3, .5], [2.3, .5], [2.3, 1.3], [2.6, 1.3], [2.6, -.9], [-2.6, -.9], [-2.6, 1.3]], M.white, ra - rw * 1.5, ra + rw * 1.5);
+  for (const g of [-.52, .52]) ring([[g - .06, .62], [g - .035, .8], [g + .035, .8], [g + .06, .62]], M.rail);
+  const X = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
+  const inst = (g, m, L) => { const o = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, y, z, r, s = 1], i) => o.setMatrixAt(i, X.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, r), S.setScalar(s)))); o.castShadow = o.receiveShadow = true; world.add(o); };
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), polar = (a, r, y, t = 0, s) => [Math.cos(a) * r, y, Math.sin(a) * r, -a + t, s];
+  inst(box(1.95, .14, .26, 0, .58, 0), M.tie, Array.from({ length: 390 }, (_, i) => polar(i / 390 * TAU, R, 0)));
+  for (const a of [ra - .045, ra + .045]) add(new THREE.BoxGeometry(3.4, 3, .9).rotateY(-a).translate(Math.cos(a) * R, -2.2, Math.sin(a) * R), M.white);
+  inst(mergeColored([[box(.2, 7.4, .2, 3.1, 3.7, 0), [.8, .83, .86]], [box(3, .09, .09, 1.7, 7, 0), [.8, .83, .86]]]), M.vc, Array.from({ length: 12 }, (_, i) => i / 12 * TAU + .2).map(a => polar(a, R, 0)));
+
+  // village and woods inside and outside the loop
+  const roof = (w, d, h) => new THREE.CylinderGeometry(.01, .7071, 1, 4).rotateY(Math.PI / 4).scale(w, h, d), house = (w, h, d) => mergeColored([[box(w, h, d, 0, h / 2, 0), [1, .99, .97]], [roof(w * 1.12, d * 1.1, h * .5).translate(0, h * 1.25, 0), [.87, .84, .82]]]);
+  inst(house(6, 5, 8), M.vc, [polar(.2, 26, 0, .3), polar(.62, 21, 0, 1.2), polar(5.75, 25, 0, .8), polar(5.2, 17, 0, 2), polar(.1, 12, 0, .6)]); inst(house(7, 9, 7), M.vc, [polar(5.95, 14, 0, .4), polar(5.45, 28, 0, .2)]); inst(house(5, 4.4, 6), M.vc, [polar(1.75, 50, 0, .5), polar(2.05, 51, 0, 1.4), polar(6.1, 51, 0, .3)]);
+  { const L = []; let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; while (L.length < 58) { const a = rnd() * TAU, r = rnd() < .5 ? 10 + rnd() * 23 : 47 + rnd() * 8; if (Math.abs(a - ra) < .42 || a > 5 && r < 34 || a < .9 && r < 34) continue; L.push(polar(a, r, 0, rnd() * 6, .55 + rnd() * .6)); }
+    inst(mergeColored([[new THREE.ConeGeometry(2.4, 5, 7).translate(0, 4.2, 0), [.8, .86, .83]], [new THREE.ConeGeometry(1.8, 4.2, 7).translate(0, 7, 0), [.87, .92, .89]], [new THREE.CylinderGeometry(.28, .36, 2.2, 6).translate(0, 1.1, 0), [.8, .75, .7]]]), M.vc, L); }
+
+  const train = makeTrain(3600, 'Karrantza'), u = train.userData; world.add(train); for (const x of u.xray) x.visible = false; setDoors(train, 0, 0); setTrainNight(.35);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), t0 = performance.now(); let d = 12, prev = t0, v = 9, run = true, out = 0, zoom = 0;
   function frame() {
-    if (!run) return; const t = performance.now(), dt = Math.min(.05, (t - prev) / 1000); prev = t; v += ((out ? 42 : 15) - v) * dt * (out ? 2.4 : .8); d = (d + v * dt) % L;
-    for (const [c, off, f] of [[u.a, u.len / 2 + .45, 1], [u.b, -u.len / 2 - .45, -1]]) { at(d + off + 5.6, a); at(d + off - 5.6, b); c.position.addVectors(a, b).multiplyScalar(.5); c.position.y += .2; a.sub(b); c.rotation.set(-Math.atan2(a.y, Math.hypot(a.x, a.z)) * f, Math.atan2(a.x * f, a.z * f), 0, 'YXZ'); }
-    at(d, u.joint.position); u.joint.position.y += 2.25; u.joint.rotation.y = yaw(d); for (const [w, k] of u.wheels) for (const q of w) q.rotation.x = k * d / .4;
-    const w = innerWidth, h = innerHeight, tall = w < h, s = (t - t0) / 1000, an = yaw(d) + .62 + .3 * Math.sin(s * .35), R = (tall ? 84 : 62) - Math.min(9, s * 2), e = .33 + .07 * Math.sin(s * .27);
-    at(d + 2, a); a.y += 2.4; cam.position.set(a.x + Math.sin(an) * Math.cos(e) * R, a.y + Math.sin(e) * R, a.z + Math.cos(an) * Math.cos(e) * R); cam.aspect = w / h; cam.setViewOffset(w, h, 0, -h * (tall ? .02 : .07), w, h); cam.lookAt(a); cam.updateProjectionMatrix();
-    sun.position.set(a.x - 45, a.y + 70, a.z + 38); sun.target.position.copy(a); renderer.render(scene, cam); requestAnimationFrame(frame);
+    if (!run) return; const t = performance.now(), dt = Math.min(.05, (t - prev) / 1000), s = (t - t0) / 1000; prev = t; v += ((out ? 30 : 14) - v) * dt * 1.2; d = (d + v * dt) % LEN; zoom += (out - zoom) * dt * 2.2;
+    for (const [c, off, f] of [[u.a, u.len / 2 + .45, 1], [u.b, -u.len / 2 - .45, -1]]) { at((d + off + 5.6) / R, R, .8, A); at((d + off - 5.6) / R, R, .8, B); c.position.addVectors(A, B).multiplyScalar(.5); A.sub(B); c.rotation.y = Math.atan2(A.x * f, A.z * f); }
+    at(d / R, R, 2.85, u.joint.position); u.joint.rotation.y = -d / R; for (const [w, k] of u.wheels) for (const q of w) q.rotation.x = k * d / .4;
+    const w = innerWidth, h = innerHeight, tall = w < h, an = .75 + s * .11, e = .52 + zoom * .5, D = (tall ? 292 * Math.max(1, h / w) : 320) * (1 - .3 * zoom) * (1 + .25 * Math.exp(-s * 1.6)); cam.aspect = w / h;
+    cam.position.set(Math.cos(an) * Math.cos(e) * D, Math.sin(e) * D, Math.sin(an) * Math.cos(e) * D); cam.setViewOffset(w, h, 0, h * .05, w, h); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); requestAnimationFrame(frame);
   }
   frame();
   return { leave() { out = 1; }, stop() { run = false; scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); sun.shadow.map?.dispose(); } };
