@@ -88,8 +88,9 @@ export function makeBus(line, dest) {
   // doors on the right-hand side (-x when looking along +z)
   const doors = [[.05, 1.34], [4.78, 1.24]].map(([z, w]) => { const hall = add(box(.02, 1.98, w), k.hall, -HW - .004, 1.45, z); hall.visible = false; const L = [-1, 1].map(e => { const o = add(box(.03, 1.98, w / 2 - .03), k.leaf, -HW - .02, 1.45, z + e * w / 4); o.visible = false; return { o, z: z + e * w / 4, e, w }; }); return { hall, L }; });
   a.traverse(o => { if (o.isMesh && o.geometry !== k.arch) { o.castShadow = o.receiveShadow = true; o.renderOrder = 2; } });
+  fine.traverse(o => { o.castShadow = false; }); const body = a.children.find(o => o.geometry === k.shell), mid = a.children.filter(o => o !== fine && o !== body && o.geometry !== k.top && !doors.some(d => d.hall === o || d.L.some(l => l.o === o)));
   { const o = add(k.pool, k.poolm, 0, .07, 0); o.renderOrder = 0; }
   const ray = new THREE.Mesh(k.shell, k.ray); ray.renderOrder = 1; a.add(ray);
-  g.userData = { bus: true, a, fine, len: LEN / 2, wheels: [[wheels, 1]], xray: [ray], doors }; return g;
+  g.userData = { bus: true, a, fine, body, mid, len: LEN / 2, wheels: [[wheels, 1]], xray: [ray], doors }; return g;
 }
 export function setBusDoors(g, open) { const u = g.userData; if (u.open === open) return; u.open = open; for (const d of u.doors) { d.hall.visible = open > .01; for (const l of d.L) { l.o.visible = open > .01; l.o.position.z = l.z + l.e * open * l.w * .46; l.o.position.x = -HW - .02 - Math.min(1, open * 5) * .05; } } }

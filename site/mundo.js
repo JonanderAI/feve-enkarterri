@@ -47,7 +47,9 @@ export class World {
       const x = d.x + i * S, z = d.z + j * S, k = j * n + i, o = k * 3, wet = H[j][i] === 0, y = wet ? -3 : H[j][i] * RELIEF, inn = Math.min(x - X0, X1 - x, z - Z0, Z1 - z), t = wet ? sea : land;
       p[o] = x; p[o + 1] = inn > 0 ? y - Math.min(300, 45 + inn * .3) : y; p[o + 2] = z; c[o] = t.r; c[o + 1] = t.g; c[o + 2] = t.b; uv[k * 2] = i / (n - 1); uv[k * 2 + 1] = 1 - j / (n - 1);
     }
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    // every other point is enough (the shading comes from the normal map), in blocks, and nothing where the detailed ground covers it
+    const parts = {}, B = Math.ceil((n - 1) / 10 / 2) * 2; for (let j = 0; j + 2 < n; j += 2) for (let i = 0; i + 2 < n; i += 2) { const x = d.x + i * S, z = d.z + j * S; if (Math.min(x - X0, X1 - x - 2 * S, z - Z0, Z1 - z - 2 * S) > 500) continue; const a = j * n + i, b = a + 2 * n; (parts[(i / B | 0) + ',' + (j / B | 0)] ||= []).push(a, b, a + 2, a + 2, b, b + 2); }
+    for (const k in parts) for (const v of parts[k]) ix.push(v);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
     const nm = new THREE.TextureLoader().load('data/lejos.jpg'); nm.anisotropy = 8;
     // shaded with the same recipe as the detailed ground, from a finer normal map
@@ -56,7 +58,7 @@ export class World {
       s.fragmentShader = 'varying float vY;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz*2.-1.);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638;diffuseColor.rgb*=clamp(1.+sh*.3,.82,1.14)*(1.-(1.-nw.y)*.2);diffuseColor.rgb*=mix(vec3(.94,.96,.99),vec3(1.09,1.075,1.05),smoothstep(30.,820.,vY));}`)
         .replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);\n#include <opaque_fragment>'); };
-    const o = this.far = new THREE.Mesh(g, m); o.frustumCulled = false; this.scene.add(o); const l = new THREE.Color(PAL[this.style].land); this.U.edge = { value: new THREE.Vector4(X0, Z0, X1, Z1) }; this.U.land = { value: l };
+    const o = this.far = new THREE.Group(); { const v = new THREE.Vector3(); for (const k in parts) { const e = new THREE.BufferGeometry(), b = new THREE.Box3(); for (const a in g.attributes) e.setAttribute(a, g.attributes[a]); e.setIndex(parts[k]); for (const i of parts[k]) b.expandByPoint(v.fromArray(p, i * 3)); e.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); o.add(new THREE.Mesh(e, m)); } } this.scene.add(o); const l = new THREE.Color(PAL[this.style].land); this.U.edge = { value: new THREE.Vector4(X0, Z0, X1, Z1) }; this.U.land = { value: l };
   }
   // 1 inside the navigable zone, near 0 outside it
   zone(x, z) {
@@ -213,15 +215,16 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     this.cu = { x: X0, z: Z0, ys };
     if (!this.patch) {
       const g = new THREE.BufferGeometry(), T = N * N + 4 * N, ix = []; for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2], ['zo', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(T * c), c)); g.attributes.zo.array.fill(1);
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * N + i; ix.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); }
+      const part = [], C = 6, cz = Math.ceil(n / C); for (let v = 0; v < C; v++) for (let u = 0; u < C; u++) { const q = []; for (let j = v * cz; j < Math.min(n, v * cz + cz); j++) for (let i = u * cz; i < Math.min(n, u * cz + cz); i++) { const a = j * N + i; q.push(a, a + N, a + 1, a + 1, a + N, a + N + 1); } if (q.length) part.push(q); }
       let b = N * N; for (const f of [i => i, i => n * N + i, i => i * N, i => i * N + n]) { for (let i = 0; i < n; i++) ix.push(f(i), f(i + 1), b + i, f(i + 1), b + i + 1, b + i, f(i), b + i, f(i + 1), f(i + 1), b + i, b + i + 1); b += N; }
-      g.setIndex(ix); this.patch = new THREE.Mesh(g, this.soil(this.U.hi.value, 1)); this.patch.frustumCulled = false; this.patch.receiveShadow = true;
-      this.ways = new THREE.Mesh(new THREE.BufferGeometry(), this.soil(null, 2)); this.ways.frustumCulled = false; this.ways.receiveShadow = true; this.patch.renderOrder = -3; this.ways.renderOrder = -2; this.scene.add(this.patch, this.ways);
+      part.push(ix); this.patch = new THREE.Group(); this.patchA = g.attributes; const mt = this.soil(this.U.hi.value, 1); for (const q of part) { const e = new THREE.BufferGeometry(); for (const k in g.attributes) e.setAttribute(k, g.attributes[k]); e.setIndex(q); const o = new THREE.Mesh(e, mt); o.receiveShadow = true; o.renderOrder = -3; this.patch.add(o); }
+      this.ways = new THREE.Mesh(new THREE.BufferGeometry(), this.soil(null, 2)); this.ways.frustumCulled = false; this.ways.receiveShadow = true; this.ways.renderOrder = -2; this.scene.add(this.patch, this.ways);
     }
-    const A = this.patch.geometry.attributes, p = A.position.array, q = A.normal.array, w = A.uv.array, put = (o, i, j, dy) => { const c = (j + 1) * K + i + 1, i0 = Math.max(0, i - 5), i1 = Math.min(K - 1, i + 7), j0 = Math.max(0, j - 5), j1 = Math.min(K - 1, j + 7), a = (ys[(j + 1) * K + i0] - ys[(j + 1) * K + i1]) / (i1 - i0) * 2, b = (ys[j0 * K + i + 1] - ys[j1 * K + i + 1]) / (j1 - j0) * 2, l = Math.hypot(a, 2 * D, b);   // read over 48 m, so the grid of the relief does not show as ribs
+    const A = this.patchA, p = A.position.array, q = A.normal.array, w = A.uv.array, put = (o, i, j, dy) => { const c = (j + 1) * K + i + 1, i0 = Math.max(0, i - 5), i1 = Math.min(K - 1, i + 7), j0 = Math.max(0, j - 5), j1 = Math.min(K - 1, j + 7), a = (ys[(j + 1) * K + i0] - ys[(j + 1) * K + i1]) / (i1 - i0) * 2, b = (ys[j0 * K + i + 1] - ys[j1 * K + i + 1]) / (j1 - j0) * 2, l = Math.hypot(a, 2 * D, b);   // read over 48 m, so the grid of the relief does not show as ribs
       p[o * 3] = X0 + i * D; p[o * 3 + 1] = ys[c] - dy; p[o * 3 + 2] = Z0 + j * D; q[o * 3] = a / l; q[o * 3 + 1] = 2 * D / l; q[o * 3 + 2] = b / l; w[o * 2] = (m + i * D) / S; w[o * 2 + 1] = 1 - (m + j * D) / S; };
     let o = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) put(o++, i, j, 0); for (const f of [i => [i, 0], i => [i, n], i => [0, i], i => [n, i]]) for (let i = 0; i < N; i++) put(o++, ...f(i), 9);
     for (const k in A) A[k].needsUpdate = true;
+    { const v = new THREE.Vector3(); for (const o of this.patch.children) { const e = o.geometry, x = e.index.array, b = new THREE.Box3(); for (let i = 0; i < x.length; i += 3) b.expandByPoint(v.fromArray(p, x[i] * 3)); b.expandByScalar(D * 2); e.boundingSphere = b.getBoundingSphere(e.boundingSphere || new THREE.Sphere()); } }
     // painted in order without writing depth: borders first, then roads by rank, then markings
     const L = []; for (const t of this.tiles) { const X = t.x * W, Z = t.y * W; if (X > x0 + S || Z > z0 + S || X + W < x0 || Z + W < z0) continue; for (const r of this.map[t.k]?.r || []) { const g = this.way(r, X, Z); if (g && g.x1 > X0 && g.x0 < X0 + n * D && g.z1 > Z0 && g.z0 < Z0 + n * D) L.push(g); } } L.sort((a, b) => a.k - b.k);
     const P = [], C = [], I = []; for (const part of ['walk', 'path', 'edge', 'top', 'mark']) for (const g of L) { const e = g[part]; if (!e) continue; const b = P.length / 3; for (const v of e.p) P.push(v); for (const v of e.c) C.push(v); for (const v of e.i) I.push(v + b); }
@@ -269,8 +272,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
       g.save(); g.translate(x, y); g.rotate(a); g.fillRect(-w / 2, -h / 2, w, h); g.restore();
     }
     g.globalAlpha = 1;
-    const curve = this.curved ||= new WeakMap(), soft = q => { let o = curve.get(q); if (o) return o; o = q; const n0 = v => v <= .5 || v >= W - .5; for (let k = 0; k < 3; k++) { const p = [], n = o.length; for (let i = 0; i < n; i += 2) { const x = o[i], z = o[i + 1], X = o[(i + 2) % n], Z = o[(i + 3) % n], a = n0(x) || n0(z), b = n0(X) || n0(Z), l = Math.hypot(X - x, Z - z); if (a || k && l < 3) p.push(x, z); else p.push(x * .75 + X * .25, z * .75 + Z * .25); if (b && a) continue; if (!(k && l < 3)) p.push(x * .25 + X * .75, z * .25 + Z * .75); } o = p; } curve.set(q, o); return o; };
-    const river = m.w?.map(r => r.map(soft));
+    const river = m.w;
     const poly = (ps, col) => { g.fillStyle = col; for (const rings of ps || []) { g.beginPath(); for (const q of rings) { for (let i = 0; i < q.length; i += 2) i ? g.lineTo(q[i], q[i + 1]) : g.moveTo(q[i], q[i + 1]); g.closePath(); } g.fill('evenodd'); } };
     if (P.use) {
       const hatch = P.plain ? [] : [null, 7, null, null, null, null];
@@ -458,7 +460,7 @@ async function decks(world, G) {
   const joined = (x, z, h, id) => { const I = Math.floor(x / 16), J = Math.floor(z / 16); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of H[(I + a) + ',' + (J + b)] || []) if (v[7] !== id && Math.abs(v[2] - h) < 1.3 && Math.hypot(v[0] - x, v[1] - z) < v[3] + .5) return true; return false; };
   for (let id = 0; id < all.length; id++) {
     await breathe(); const { w, k, t, n, P, g, y, S, on } = all[id];
-    const m = cells[Math.floor(P[0][0] / 2048) + ',' + Math.floor(P[0][1] / 2048)] ||= { p: [], c: [], i: [] }, hw = w / 2, e = hw + .4, brd = t === 1;
+    const m = cells[Math.floor(P[0][0] / 700) + ',' + Math.floor(P[0][1] / 700)] ||= { p: [], c: [], i: [] }, hw = w / 2, e = hw + .4, brd = t === 1;
     const strip = (c, f) => { let o = -1; for (let i = 0; i < n; i++) { const v = f(i), b = m.p.length / 3; if (!v) { o = -1; continue; } for (const [s, h] of v) { m.p.push(P[i][0] + S[i][0] * s, h, P[i][1] + S[i][1] * s); m.c.push(...c); } if (o >= 0) m.i.push(o, b, o + 1, o + 1, b, b + 1); o = b; } };
     strip(C['r' + k] ||= col(roadInk(PAL[world.style], k)), i => [[-hw, y[i]], [hw, y[i]]]);
     for (const s of [-1, 1]) {
@@ -480,7 +482,7 @@ async function decks(world, G) {
     if (k > 2 && k < 6) { let d = 0, on = 0; for (let i = 0; i < n - 1; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); for (let a = Math.ceil(d / 12) * 12; a < d + L; a += 12) { const at = v => { const f = Math.min(1, (v - d) / L), sx = S[i][0], sz = S[i][1], x = P[i][0] + (P[i + 1][0] - P[i][0]) * f, z = P[i][1] + (P[i + 1][1] - P[i][1]) * f, h = y[i] + (y[i + 1] - y[i]) * f + .035; return [[x - sx * .15, h, z - sz * .15], [x + sx * .15, h, z + sz * .15]]; }, b = m.p.length / 3; for (const v of [...at(a), ...at(Math.min(d + L, a + 4.6))]) { m.p.push(...v); m.c.push(...C.line); } m.i.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } d += L; } }
   }
   for (const [x, z, o, w] of world.via.q) { const g0 = world.h(x, z), want = g0 + world.carve(x, z) + o; let q = null, near = 5; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of H[(Math.floor(x / 16) + a) + ',' + (Math.floor(z / 16) + b)] || []) { const e = Math.hypot(v[0] - x, v[1] - z) + Math.abs(v[2] - want) * .4; if (v[6] === 1 && e < near) { near = e; q = v; } } if (!q) continue;
-    const m = cells[Math.floor(x / 2048) + ',' + Math.floor(z / 2048)] ||= { p: [], c: [], i: [] }, top = q[2] - 1.05, yaw = Math.atan2(q[4], q[5]), wd = q[3] * 2, hd = Math.min(1.5, (top - g0) * .3), foot = wd * .36, tk = 1.5;
+    const m = cells[Math.floor(x / 700) + ',' + Math.floor(z / 700)] ||= { p: [], c: [], i: [] }, top = q[2] - 1.05, yaw = Math.atan2(q[4], q[5]), wd = q[3] * 2, hd = Math.min(1.5, (top - g0) * .3), foot = wd * .36, tk = 1.5;
     // plan: a rounded wall; it opens towards the deck over the last stretch
     const ring = (h, a, d) => { const o = m.p.length / 3; for (let i = 0; i < 12; i++) { const u = i / 12 * Math.PI * 2, U = Math.sign(Math.cos(u)) * Math.abs(Math.cos(u)) ** .5 * a / 2, V = Math.sign(Math.sin(u)) * Math.abs(Math.sin(u)) ** .5 * d / 2, s = Math.sin(yaw), c = Math.cos(yaw); m.p.push(x + c * U + s * V, h, z - s * U + c * V); m.c.push(...C.pier); } return o; };
     const R = [ring(g0 - 1.5, foot, tk), ring(top - hd, foot, tk), ring(top - .35, wd * .82, tk + .2), ring(top, wd * .82, tk + .2)]; for (let k = 0; k < 3; k++) for (let i = 0; i < 12; i++) { const j = (i + 1) % 12, a = R[k], b = R[k + 1]; m.i.push(a + i, b + i, a + j, a + j, b + i, b + j); } }
@@ -593,10 +595,12 @@ export async function buildRailway(world, tracks, split, names, via, under) {
   await breathe(); await decks(world, G); await breathe();
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(v => [v[0], v[1] - .1, v[2]]), 3)); G.glow = new THREE.Points(g, M.lampGlow); G.glow.visible = false; G.add(G.glow); }
   M.stone.color.set(0xe9eaec); M.platform.color.set(0xf4f5f6); M.dark.color.set(0xd3d7dc); M.edge.color.set(0xd9dde2); M.pole.color.set(0xb9c0c7);
-  G.updateMatrixWorld(true); const bins = new Map(), old = []; G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.userData.deck) return; o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), k = [o.material.uuid, Math.floor(c.x / W), Math.floor(c.z / W), +o.castShadow, +!!o.geometry.attributes.uv, +!!o.geometry.attributes.color].join(); (bins.get(k) || bins.set(k, []).get(k)).push(o); old.push(o); });
+  G.updateMatrixWorld(true); const bins = new Map(), old = []; G.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.userData.deck) return; o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), k = [o.material.uuid, Math.floor(c.x / 1024), Math.floor(c.z / 1024), +o.castShadow, +!!o.geometry.attributes.uv, +!!o.geometry.attributes.color].join(); (bins.get(k) || bins.set(k, []).get(k)).push(o); old.push(o); });
   const all = []; for (const L of bins.values()) { await breathe(); const out = {}; let n = 0; const ix = [], N3 = new THREE.Matrix3(), v = new THREE.Vector3(); for (const a of ['position', 'normal', 'uv', 'color']) if (L[0].geometry.attributes[a]) out[a] = []; for (const o of L) { const A = o.geometry.attributes, c = A.position.count; N3.getNormalMatrix(o.matrixWorld); for (let i = 0; i < c; i++) { v.fromBufferAttribute(A.position, i).applyMatrix4(o.matrixWorld); out.position.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize(); out.normal.push(v.x, v.y, v.z); if (out.uv) out.uv.push(A.uv.getX(i), A.uv.getY(i)); if (out.color) out.color.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); } if (o.geometry.index) for (const i of o.geometry.index.array) ix.push(i + n); else for (let i = 0; i < c; i++) ix.push(i + n); n += c; }
     const g = new THREE.BufferGeometry(); for (const a in out) g.setAttribute(a, new THREE.Float32BufferAttribute(out[a], a === 'uv' ? 2 : 3)); g.setIndex(ix); const m = new THREE.Mesh(g, L[0].material); m.castShadow = L[0].castShadow; m.receiveShadow = L[0].receiveShadow; all.push(m); }
   for (const o of old) { o.removeFromParent(); o.geometry.dispose(); } G.add(...all);
   G.traverse(o => { o.renderOrder = o.userData.deck ? 0 : 2; });   // after the tint of hidden trains, so masts in front of one are not stained
+  // rails and wires are thinner than a pixel from afar, so they stay out until the camera comes near
+  { const L = []; G.traverse(o => { const r = o.material === M.rail || o.material === mHead ? 1100 : o.material === M.wire ? 2200 : o.material === M.pole ? 3500 : 0; if (!r) return; o.geometry.computeBoundingSphere(); if (o.isInstancedMesh) return; if (o.material !== M.pole) o.castShadow = false; L.push([o, r]); }); G.lod = p => { for (const [o, r] of L) { const b = o.geometry.boundingSphere; o.visible = b.center.distanceTo(p) - b.radius < r; } }; }
   world.scene.add(G); return G;
 }

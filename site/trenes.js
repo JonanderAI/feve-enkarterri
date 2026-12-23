@@ -267,11 +267,13 @@ export function makeTrain(type, dest) {
   shared.bellows ||= merge(Array.from({ length: 9 }, (_, i) => new THREE.BoxGeometry(i & 1 ? 2.26 : 2.06, i & 1 ? 2.72 : 2.52, .11).translate(0, 0, (i - 4) * .115))); joint.add(new THREE.Mesh(shared.bellows, shared.dark));
   g.add(a, b, joint);
   g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.renderOrder = 2; } });
+  for (const c of [a, b]) { const f = c.userData.fine; f.traverse(o => { o.castShadow = false; }); c.userData.body = c.children[0]; c.userData.mid = c.children.filter((o, i) => i > 1 && o !== f); }
   const xray = [a, b].map(c => { const m = new THREE.Mesh(k.shell, seen(type === 3600 ? 0x4d133d : 0x861f13)); m.renderOrder = 1; c.add(m); return m; });
   g.userData = { a, b, joint, xray, len: k.len, wheels: [[a.userData.wheels, 1], [b.userData.wheels, -1]] };
   return g;
 }
 // side: which side opens, seen from the leading car
 export function setDoors(g, open, side) { const u = g.userData; if (u.open === open) return; u.open = open; for (const [c, f] of [[u.a, 1], [u.b, -1]]) for (const d of c.userData.doors) { const o = side === 0 || d.s === side * f ? open : 0; d.hall.visible = o > .01; for (const q of d.L) { q.position.z = q.userData.z + q.userData.e * o; q.position.x = d.s * (1.285 + Math.min(1, o * 6) * .045); } } }
-export const setDetail = (g, on) => { if (g.userData.bus) { g.userData.fine.visible = on; return; } g.userData.a.userData.fine.visible = g.userData.b.userData.fine.visible = on; };
+// 0 everything, 1 without the small parts, 2 just the painted body, for when it is a few pixels long
+export const setDetail = (g, l) => { const u = g.userData; if (u.lod === l) return; u.lod = l; const P = u.bus ? [u] : [u.a.userData, u.b.userData]; for (const p of P) { p.fine.visible = l < 1; for (const o of p.mid) o.visible = l < 2; p.body.castShadow = l < 2; } if (u.joint) u.joint.visible = l < 2; };
 export const setTrainNight = v => { for (const k of Object.values(cache)) k.mBody.emissiveIntensity = v; };

@@ -178,7 +178,7 @@ function syncTrains(c) {
     }
     if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
     o.on = w.d != null && (!t.bus || inMap(tracks[t.l].at(w.d, V))); o.vis = sel === id || !sel && visible(t); o.g.visible = o.on && o.vis;
-    if (o.on) { tracks[t.l].at(w.d, V); const k = clamp((V.distanceTo(cam.position) / 260) ** .5, 1, t.bus ? 3 : 4.5); o.scale = mode === 'cab' ? 1 : k; setDetail(o.g, V.distanceTo(cam.position) / k < 420); place(o); o.tun = tracks[t.l].kind(w.d) === 1; for (const x of o.g.userData.xray) x.visible = !(mode === 'cab' && sel === id); }
+    if (o.on) { tracks[t.l].at(w.d, V); const k = clamp((V.distanceTo(cam.position) / 260) ** .5, 1, t.bus ? 3 : 4.5); o.scale = mode === 'cab' ? 1 : k; { const e = V.distanceTo(cam.position) / k; setDetail(o.g, e < 420 ? 0 : e < 1000 ? 1 : 2); } place(o); o.tun = tracks[t.l].kind(w.d) === 1; for (const x of o.g.userData.xray) x.visible = !(mode === 'cab' && sel === id); }
   }
   for (const [id, o] of live) if (!seen.has(id)) { trainRoot.remove(o.g); if (o.t.bus) o.g.userData.fine.traverse(q => { if (q.material?.map) { q.material.map.dispose(); q.material.dispose(); q.geometry.dispose(); } }); o.pin.remove(); live.delete(id); if (sel === id) deselect(); }
 }
@@ -210,8 +210,6 @@ const rankOf = o => o.id === sel ? 0 : nextIds.has(o.id) ? 1 : o.t.bus ? 3 : 2; 
 // there is room: first what is coming to your town, with its minutes. Those that crowd together become one disc with a number.
 let laidAt = 0, laidKey = '', plan = new Map();
 const D = 26, measure = (o, k, el, q) => { const L = o.lab ||= {}; if (L.k !== k) { L.k = k; L.w = 0; } if (!L.w) { const t = el.querySelector(q); L.w = t.scrollWidth; } return L.w; };
-// a bus stop beside a station of the same town goes under the station's name
-const nearRail = s => s.twin ??= stations.some(q => townOf[q.s] === townOf[s.s] && Math.hypot(q.p.x - s.p.x, q.p.z - s.p.z) < 220);
 function pins() {
   const inTun = mode === 'cab' && live.get(sel)?.tun, so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null, track = so?.on && mode !== 'free' && mode !== 'cab', pn = track ? [so.t.s[so.w.i]?.[0], so.t.s[so.w.i + 1]?.[0]] : [], cars = [], marks = [], dist = dist0(), wide = dist > 2600;
   for (const o of [...live.values()].sort((a, b) => rankOf(a) - rankOf(b))) {
@@ -225,7 +223,7 @@ function pins() {
   }
   const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
   for (const s of order) {
-    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, twin = !mineB && !pn.includes(s.s) && !(route && so) && nearRail(s), q = !twin && !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
+    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
     if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.setAttribute('aria-label', name(s.s)); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); addStop(s, s.b, q, mineB ? 0 : pn.includes(s.s) ? 1 : 5, 10);
   }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
@@ -709,12 +707,12 @@ function frame(t) {
   const k = clamp((dist - 700) / 2500, 0, 1); if (k > .05 && kinds !== 'tren' && !tween && odd % 3 === 0) busLines(); for (const r of ribbons) { r.visible = mode !== 'cab' && k > .05 && (r.userData.show?.() ?? true); r.material.depthTest = k < .05; r.position.y = k < .05 ? -2.94 : 0; r.material.uniforms.len.value = clamp(dist * .09, 120, 4200); r.material.uniforms.a.value = k < .05 ? .85 : clamp((k - .05) * 3, 0, 1); r.material.uniforms.px.value = 2.6 / innerHeight * Math.tan(cam.fov * Math.PI / 360) * (k < .05 ? 0 : 1.1) * (r.userData.thin || 1); }
   const o = live.get(sel) || [...live.values()].find(q => q.on && !q.t.bus); head.intensity = o?.on && o.tun && dist < 1500 && mode !== 'free' ? 700 : 0;
   if (head.intensity) { const T = tracks[o.t.l]; T.at(o.w.d + o.dir * (o.g.userData.len + 1), A); T.at(o.w.d + o.dir * 90, B); head.position.set(A.x, A.y + 3.2, A.z); head.target.position.copy(B); }
-  rails.visible = dist < 14000; stopsB.mesh.visible = dist < 2600;
+  rails.visible = dist < 14000; if (odd % 10 === 0 && rails.visible) rails.lod(cam.position); stopsB.mesh.visible = dist < 2600;
   world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1300 && !(tween && dist > 700)); sparks(); if (perf(t)) resize();
   if (rails.visible) rails.barriers(dt, live);
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
   world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9);
-  if (idle ? odd % 4 === 0 : odd % 2 === 0) renderer.shadowMap.needsUpdate = true;
+  if (odd % ((idle ? 4 : 2) * (dist > 2600 ? 3 : 1)) === 0) renderer.shadowMap.needsUpdate = true;
   cam.updateMatrixWorld(); renderer.render(scene, cam); pins();
   if (t - tu > 1000) {
     tu = t; tick++; const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
