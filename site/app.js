@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
+import { gestures } from './gestos.js';
 import { makeBus, setBusDoors, setBusEnv } from './buses.js';
 import { T as _t, LOC, lang, setLang, place as inLang, translatePage } from './idioma.js';
 import { startLoader } from './loader.js';
@@ -266,9 +267,9 @@ function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
   tween = { t0: performance.now(), ms: calm ? 1 : ms, q0: ctl.target.clone(), get: g, d0: d, d1: dist, p0: Math.acos(clamp(a.y / d, -1, 1)), p1: polar, y0, y1: y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)), up: Math.min(1.1, Math.max(0, Math.log(Math.max(1, ctl.target.distanceTo(g()) / Math.max(d, dist))) * .8)) };
 }
 let lookV = 'side';
-function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f || flat2; ctl.enableRotate = !flat2; ctl.maxPolarAngle = flat2 ? .001 : 1.5; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f && !flat2 ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = f && !flat2 ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
+function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f || flat2; ctl.enableRotate = !flat2; ctl.maxPolarAngle = flat2 ? .001 : 1.5; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f && !flat2 ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = ctl.touches.TWO = -1; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
 const last = new THREE.Vector3(), okT = new THREE.Vector3(18500, 80, 8600);
-let offY = 0, offX = 0;
+let offY = 0, offX = 0, touch = null;
 function shiftView(dt) {                       // keeps the subject in the part of the screen the panels leave free
   const w = innerWidth, h = innerHeight, m = mobile.matches, y = m ? (sheet.offsetHeight - 70) / 2 - (sel ? 44 : 14) : 0, x = m || mode === 'cab' ? 0 : -Math.min(210, w * .16), k = 1 - Math.exp(-dt * 7);
   offY += (y - offY) * k; offX += (x - offX) * k; cam.setViewOffset(w, h, offX, offY, w, h);
@@ -314,9 +315,9 @@ function camera(dt) {
   } else if (mode === 'both' && o?.on) {
     const S = anchor(o); if (!S) setMode('follow'); else { const q = both(o, S), k = 1 - Math.exp(-dt * 1.6); if (flat2) { q.pol = .001; q.yaw = 0; } V.subVectors(cam.position, ctl.target); const l = V.length(), pol = Math.acos(clamp(V.y / l, -1, 1)), y = Math.atan2(V.x, V.z), dy = Math.atan2(Math.sin(q.yaw - y), Math.cos(q.yaw - y)); ctl.target.lerp(q.p, k); cam.position.copy(ctl.target).add(offset(l * (q.d / l) ** k, pol + (q.pol - pol) * k, y + dy * k)); }
   }
-  if (mode === 'free' && !tween) { if (world.zone(ctl.target.x, ctl.target.z) > .3) okT.copy(ctl.target); else { V.subVectors(okT, ctl.target); V.y = 0; ctl.target.add(V); cam.position.add(V); } const g = world.h(ctl.target.x, ctl.target.z); ctl.target.y += (g - ctl.target.y) * .1;  }
+  if (mode === 'free' && !tween) { if (world.zone(ctl.target.x, ctl.target.z) > .3) okT.copy(ctl.target); else { V.subVectors(okT, ctl.target); V.y = 0; ctl.target.add(V); cam.position.add(V); } const g = world.h(ctl.target.x, ctl.target.z); { const e = (g - ctl.target.y) * .1; ctl.target.y += e; cam.position.y += e; } }
   if (!tween && digR > 5 && (mode === 'follow' || mode === 'both')) { V.subVectors(cam.position, ctl.target); const l = V.length(), p = Math.acos(clamp(V.y / l, -1, 1)); if (p > .66) cam.position.copy(ctl.target).add(offset(l, p - (p - .66) * Math.min(1, dt * 2), Math.atan2(V.x, V.z))); }
-  if (!tween) ctl.update();
+  if (!tween) { touch?.tick(dt); ctl.update(); }
   const H0 = world.hole, inPit = digR > 5 && Math.hypot(cam.position.x - H0.x, cam.position.z - H0.z) < H0.top * .9, g = inPit ? H0.y + 14 : world.h(cam.position.x, cam.position.z) + 2.5; if (cam.position.y < g) cam.position.y = g; cam.lookAt(ctl.target);
 }
 
@@ -602,9 +603,14 @@ $('back').onclick = () => { const p = live.get(sel)?.pos.clone(); deselect(); if
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => look(b.dataset.v));
 // phone sheet: three heights, draggable
 let hs = 1; const hOf = i => [112, mode === 'cab' ? 232 : clamp(innerHeight * (sel || still ? .44 : .54), 300, 480), innerHeight * .88][i]; function setH(i) { hs = i; document.documentElement.style.setProperty('--sh-h', hOf(i) + 'px'); } setH(1);
-{ let y0 = null, h0, mv; const g = $('grab'); g.onpointerdown = e => { y0 = e.clientY; h0 = sheet.offsetHeight; mv = false; g.setPointerCapture(e.pointerId); sheet.classList.add('drag'); };
-  g.onpointermove = e => { if (y0 == null) return; if (Math.abs(e.clientY - y0) > 5) mv = true; document.documentElement.style.setProperty('--sh-h', clamp(h0 + y0 - e.clientY, 90, innerHeight * .92) + 'px'); };
-  g.onpointerup = g.onpointercancel = () => { if (y0 == null) return; y0 = null; sheet.classList.remove('drag'); const h = sheet.offsetHeight; setH(mv ? [0, 1, 2].sort((a, b) => Math.abs(hOf(a) - h) - Math.abs(hOf(b) - h))[0] : hs === 1 ? 0 : 1); };
+{ let y0 = null, h0, mv, tr = []; const g = $('grab'), from = y => { y0 = y; h0 = sheet.offsetHeight; mv = false; tr = []; }, to = y => { if (Math.abs(y - y0) > 5) { mv = true; sheet.classList.add('drag'); } tr.push([performance.now(), y]); if (tr.length > 5) tr.shift(); document.documentElement.style.setProperty('--sh-h', clamp(h0 + y0 - y, 90, innerHeight * .92) + 'px'); };
+  // let go, it settles on the nearest height, or on the next one when it was thrown
+  const drop = () => { if (y0 == null) return; y0 = null; sheet.classList.remove('drag'); const h = sheet.offsetHeight, a = tr[0], z = tr.at(-1), v = tr.length > 1 && performance.now() - z[0] < 90 ? (a[1] - z[1]) / Math.max(8, z[0] - a[0]) : 0, near = [0, 1, 2].sort((a, b) => Math.abs(hOf(a) - h) - Math.abs(hOf(b) - h))[0]; setH(!mv ? hs === 1 ? 0 : 1 : v > .45 ? hOf(near) > h ? near : Math.min(2, near + 1) : v < -.45 ? hOf(near) < h ? near : Math.max(0, near - 1) : near); };
+  g.onpointerdown = e => { from(e.clientY); g.setPointerCapture(e.pointerId); }; g.onpointermove = e => { if (y0 != null) to(e.clientY); }; g.onpointerup = g.onpointercancel = drop;
+  // the head of the panel drags it too, and so does a list that is already at its top
+  let q = null; const wide = () => !mobile.matches; sheet.addEventListener('touchstart', e => { q = null; if (wide() || e.touches.length > 1 || e.target.closest('#grab, input, select')) return; const t = e.touches[0]; q = { x: t.clientX, y: t.clientY, head: !!e.target.closest('nav, #dethead'), pane: e.target.closest('.pane'), on: false }; }, { passive: true });
+  sheet.addEventListener('touchmove', e => { if (!q) return; const t = e.touches[0], dx = t.clientX - q.x, dy = t.clientY - q.y; if (!q.on) { if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return; let k = e.target; while (k && k !== sheet && !(k.scrollTop > 0)) k = k.parentElement; const top = !k || k === sheet; if (Math.abs(dy) <= Math.abs(dx) || !(q.head || top && (dy > 0 || hs === 0)) || !e.cancelable) { q = null; return; } q.on = true; from(t.clientY); } e.preventDefault(); to(t.clientY); }, { passive: false });
+  for (const k of ['touchend', 'touchcancel']) sheet.addEventListener(k, () => { if (q?.on) { mv = true; drop(); } q = null; });
   g.onkeydown = e => { if (e.key === 'ArrowUp') setH(Math.min(2, hs + 1)); if (e.key === 'ArrowDown') setH(Math.max(0, hs - 1)); if (e.key === 'Enter' || e.key === ' ') setH(hs === 1 ? 2 : 1); }; }
 const overview = ms => { if (sel || still) deselect(); setMode('free'); const t = tall(); fly(new THREE.Vector3(t ? 21000 : 17500, 80, t ? 8200 : 9400), t ? 62000 : 47000, t ? .5 : .66, t ? 1.36 : .1, ms); };
 { const f = d => lang === 'eu' ? `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}` : `${d.slice(6)}/${d.slice(4, 6)}/${d.slice(0, 4)}`; $('valid').textContent = _t('Horarios del {0} al {1}', f(days[0]), f(days.at(-1))); }
@@ -618,7 +624,8 @@ $('install').onclick = async () => {
 for (const b of $('langs').children) { b.setAttribute('aria-pressed', b.dataset.l === lang); b.onclick = () => { if (b.dataset.l !== lang) setLang(b.dataset.l); }; }
 $('mail').onclick = () => { location.href = 'mailto:' + ['jonander.alonsoin', 'gmail.com'].join('@') + '?subject=' + encodeURIComponent('Transporte Enkarterri'); };
 $('info').onclick = () => $('dlg').showModal(); $('ok').onclick = () => $('dlg').close();
-canvas.addEventListener('pointerdown', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } });
+const takeOver = () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } }; canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') takeOver(); });
+touch = gestures({ canvas, pins: $('pins'), cam, ctl, offset, flat: () => flat2, following: () => mode !== 'free', off: () => mode === 'cab', begin: takeOver });
 canvas.addEventListener('wheel', () => { tween = null; introAt = 0; if (mode === 'both') { lookV = 'side'; setMode('follow'); } }, { passive: true });
 addEventListener('keydown', e => { if (e.key === 'Escape' && (sel || still) && !$('dlg').open) $('back').click(); });
 

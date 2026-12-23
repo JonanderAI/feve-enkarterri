@@ -1,6 +1,6 @@
 // Keeps the last good copy, so the timetable still opens without coverage. The network always goes first.
-const CACHE = 'enkarterri-5', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
-const CORE = ['./', 'app.js', 'mundo.js', 'pintor.js', 'trenes.js', 'buses.js', 'loader.js', 'idioma.js', ...['horarios', 'via', 'terreno', 'mapa', 'buses', 'lejos'].map(f => `data/${f}.json`), 'data/lejos.jpg', 'favicon.svg', 'manifest.webmanifest',
+const CACHE = 'enkarterri-6', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+const CORE = ['./', 'app.js', 'mundo.js', 'pintor.js', 'gestos.js', 'trenes.js', 'buses.js', 'loader.js', 'idioma.js', ...['horarios', 'via', 'terreno', 'mapa', 'buses', 'lejos'].map(f => `data/${f}.json`), 'data/lejos.jpg', 'favicon.svg', 'manifest.webmanifest',
   ...['build/three.module.min.js', 'examples/jsm/controls/MapControls.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js'].map(f => 'https://cdn.jsdelivr.net/npm/three@0.170.0/' + f), 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap'];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.match(u).then(h => h || c.add(u)).catch(() => { }))))); });
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => clients.claim())));
