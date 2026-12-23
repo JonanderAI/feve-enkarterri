@@ -16,7 +16,8 @@
 - **En directo.** Dónde va cada uno, cuánto retraso lleva y si hay avisos.
 - **Viajes.** De un pueblo a otro, mezclando tren y bus, también con un cambio, y con tus rutas guardadas.
 - **A tiempo.** Di cuánto tardas en llegar a la parada y te dice cuándo salir de casa.
-- **Compártelo.** Manda un enlace y verán por dónde vas en el mapa.
+- **Avisos.** Guarda el que coges siempre y te avisa antes de que pase, si se retrasa o si no circula.
+- **Compártelo.** Manda un enlace con su tarjeta y verán por dónde vas en el mapa.
 - **El mapa.** Síguelos de cerca, desde el aire o desde la cabina.
 - **Como una app.** Se instala en el móvil, se abre a pantalla completa y el horario funciona sin cobertura.
 - **En castellano y en euskera.** Según el idioma del móvil, y se puede cambiar.

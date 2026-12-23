@@ -74,16 +74,42 @@ export function buildBuses(vehicles, updates, alerts, now = Date.now() / 1000) {
 const getBus = async name => { const r = await fetch(`${BUS}${name}.pb`, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error(`Bizkaibus ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
 const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 15, cacheEverything: true } }); if (!r.ok) throw new Error(`Renfe ${r.status}`); return r.json(); };
 
+export async function live() {
+  const [fleet, trips, alerts, bus] = await Promise.all([get(FLEET).catch(() => null), get(TRIPS).catch(() => null), get(ALERTS).catch(() => null), Promise.all([getBus('vehicle-positions'), getBus('trip-updates'), getBus('service-alerts').catch(() => null)]).then(b => buildBuses(...b)).catch(() => null)]);
+  if (!fleet && !bus) throw new Error('No live feed answers');
+  const out = fleet ? build(fleet, trips, alerts) : { at: new Date().toISOString(), trains: [], cancelled: [], notices: [] };
+  if (bus) { out.buses = bus.buses; out.notices.push(...bus.notices); } return out;
+}
+
+// ---------- a shared vehicle: a card for WhatsApp and the like, and straight on to the map for people
+const SITE = 'https://jonanderai.github.io/feve-enkarterri/', esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// /v/line/from/to/town/hhmm-hhmm/day : the hour at your stop and the hour it gets there
+export function trip(path) {
+  const [, , line, from, dest, town, time, day] = path.replace(/\.png$/, '').split('/').map(v => { try { return decodeURIComponent(v); } catch { return ''; } }), word = /^[\p{L}\d .,'()/-]{2,50}$/u, h = /^((?:[01]\d|2[0-3])[0-5]\d)-((?:[01]\d|2[0-3])[0-5]\d)$/.exec(time), hm = t => t.slice(0, 2) + ':' + t.slice(2);
+  if (![...LINES, ...BUS_LINES].includes(line) || ![from, dest, town].every(v => word.test(v)) || !h || !/^20\d{6}$/.test(day)) return null; return { line, from, dest, town, day, time, at: hm(h[1]), end: hm(h[2]), key: [line, from, dest, town, time, day].map(encodeURIComponent).join('/') };
+}
+export function card(path, origin) {
+  const t = trip(path); if (!t) return Response.redirect(SITE, 302); const to = `${SITE}?v=${t.key}`, title = `${t.line} ${t.from} → ${t.dest}`, about = `Pasa por ${t.town} a las ${t.at} y llega a las ${t.end}. Síguelo en directo en el mapa.`, img = `${origin}/i/${t.key}.png`;
+  return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><meta name="robots" content="noindex"><meta name="description" content="${esc(about)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Transporte Enkarterri"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"><meta property="og:image" content="${esc(img)}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0;url=${esc(to)}"></head><body style="font:600 18px system-ui;text-align:center;padding:30vh 20px;background:#eef1f5;color:#14161a"><a href="${esc(to)}" style="color:inherit">Abrir el mapa</a></body></html>`, { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+async function picture(req, env, path, ctx) {
+  const t = trip(path); if (!t) return new Response('No', { status: 404 }); const kept = await caches.default.match(req); if (kept) return kept;
+  const png = await env.AVISOS.get(env.AVISOS.idFromName('tarjetas')).draw(t).catch(() => null); if (!png) return Response.redirect(`${SITE}portada.jpg`, 302);
+  const r = new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }); ctx.waitUntil(caches.default.put(req, r.clone())); return r;
+}
+
+const OWN = /^https:\/\/jonanderai\.github\.io$|^http:\/\/localhost(:\d+)?$/;
+async function push(req, env, path) {
+  const from = req.headers.get('origin') || '', head = OWN.test(from) ? { 'access-control-allow-origin': from, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST', vary: 'origin' } : {}, say = (o, status = 200) => Response.json(o, { status, headers: head });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head }); const box = env.AVISOS.get(env.AVISOS.idFromName('todos')); if (path === '/push/key') return say({ key: await box.publicKey() });
+  if (req.method !== 'POST' || !OWN.test(from) || Number(req.headers.get('content-length')) > 40000) return say({ error: 'No' }, 403); const q = await req.json().catch(() => null); if (!q?.sub) return say({ error: 'Bad request' }, 400);
+  const e = path === '/push/test' ? await box.test(q.sub) : await box.save(q.sub, q.lang, q.watches); return say(e ? { error: e } : { ok: true }, e ? 400 : 200);
+}
+
+export { Avisos } from './avisos.js';
 export default {
-  async fetch() {
-    try {
-      const [fleet, trips, alerts, bus] = await Promise.all([get(FLEET).catch(() => null), get(TRIPS).catch(() => null), get(ALERTS).catch(() => null), Promise.all([getBus('vehicle-positions'), getBus('trip-updates'), getBus('service-alerts').catch(() => null)]).then(b => buildBuses(...b)).catch(() => null)]);
-      if (!fleet && !bus) throw new Error('No live feed answers');
-      const out = fleet ? build(fleet, trips, alerts) : { at: new Date().toISOString(), trains: [], cancelled: [], notices: [] };
-      if (bus) { out.buses = bus.buses; out.notices.push(...bus.notices); }
-      return Response.json(out, { headers: { ...CORS, 'cache-control': 'public, max-age=10' } });
-    } catch (e) {
-      return Response.json({ error: e.message }, { status: 502, headers: CORS });
-    }
+  async fetch(req, env, ctx) {
+    const { pathname: path, origin } = new URL(req.url); if (path.startsWith('/v/')) return card(path, origin); if (path.startsWith('/i/')) return picture(req, env, path, ctx); if (path.startsWith('/push')) return push(req, env, path);
+    try { return Response.json(await live(), { headers: { ...CORS, 'cache-control': 'public, max-age=10' } }); } catch (e) { return Response.json({ error: e.message }, { status: 502, headers: CORS }); }
   }
 };

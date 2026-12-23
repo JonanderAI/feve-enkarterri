@@ -11,3 +11,6 @@ addEventListener('fetch', e => {
   const key = r.mode === 'navigate' ? './' : u.origin + u.pathname;
   e.respondWith(fetch(r.mode === 'navigate' ? r.url : r, { cache: 'no-cache' }).then(q => { if (q.ok) { const k = q.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(key, k))); } return q; }).catch(() => caches.match(key).then(h => h || Response.error())));
 });
+// notices of saved trips
+addEventListener('push', e => { let m = {}; try { m = e.data.json(); } catch { } e.waitUntil(registration.showNotification(m.title || 'Transporte Enkarterri', { body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icono-180.png', badge: 'favicon-48.png', data: { url: m.url || './' } })); });
+addEventListener('notificationclick', e => { e.notification.close(); const u = new URL(e.notification.data?.url || './', registration.scope).href; e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => L.length ? L[0].focus().then(w => w.navigate ? w.navigate(u) : 0) : clients.openWindow(u))); });

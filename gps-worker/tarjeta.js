@@ -1,0 +1,16 @@
+// Writes the names and hours of one trip on a ready-made picture. The picture is an indexed PNG whose first 32 colours go
+// from paper to ink, so letters are simply copied in; there is no image library involved.
+const SITE = 'https://jonanderai.github.io/feve-enkarterri/compartir/', slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const pipe = async (b, s) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(s)).arrayBuffer());
+const crcT = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; }), crc = b => { let c = ~0; for (const v of b) c = crcT[(c ^ v) & 255] ^ c >>> 8; return ~c >>> 0; };
+function read(b) { const v = new DataView(b.buffer, b.byteOffset), out = []; for (let i = 8; i < b.length;) { const n = v.getUint32(i), t = String.fromCharCode(...b.subarray(i + 4, i + 8)); out.push([t, b.subarray(i + 8, i + 8 + n)]); i += n + 12; } return out; }
+function write(L) { const n = 8 + L.reduce((a, [, d]) => a + d.length + 12, 0), o = new Uint8Array(n), v = new DataView(o.buffer); o.set([137, 80, 78, 71, 13, 10, 26, 10]); let i = 8; for (const [t, d] of L) { v.setUint32(i, d.length); for (let k = 0; k < 4; k++) o[i + 4 + k] = t.charCodeAt(k); o.set(d, i + 8); v.setUint32(i + 8 + d.length, crc(o.subarray(i + 4, i + 8 + d.length))); i += d.length + 12; } return o; }
+const open = async b => { const C = read(b), h = new DataView(C[0][1].buffer, C[0][1].byteOffset), w = h.getUint32(0), H = h.getUint32(4), z = C.filter(c => c[0] === 'IDAT').map(c => c[1]), raw = await pipe(new Blob(z), new DecompressionStream('deflate')); return { C, w, H, raw }; };
+export async function compose(t, get) {
+  const [bg, sheet, map] = await Promise.all([get(`${slug(t.line)}.png`), get('letras.png'), get('letras.json')]), P = await open(new Uint8Array(bg)), S = await open(new Uint8Array(sheet)), F = JSON.parse(new TextDecoder().decode(map)), at = (img, x, y) => y * (img.w + 1) + 1 + x;
+  const width = (s, f) => [...s].reduce((a, c) => a + (F[f].g[c] || F[f].g['?'])[2], 0), put = (s, f, x, y, max) => { while (width(s, f) > max && s.length > 2) s = s.replace(/.…?$/, '') + '…'; for (const c of s) { const [sx, w, adv, off] = F[f].g[c] || F[f].g['?'], { y: sy, h } = F[f]; for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) { const v = S.raw[at(S, sx + q, sy + r)], X = Math.round(x) + off + q, Y = y + r; if (v && X >= 0 && X < P.w && Y >= 0 && Y < P.H) { const k = at(P, X, Y); if (P.raw[k] < 32) P.raw[k] = Math.max(P.raw[k], v); } } x += adv; } return x; };
+  const [A, B] = F.box; put(t.at, 'big', A[0], A[1], A[2]); put(t.town, 'name', A[0], A[1] + F.big.h + 2, A[2]); put(t.end, 'big', B[0], B[1], B[2]); put(t.dest, 'name', B[0], B[1] + F.big.h + 2, B[2]);
+  const x = put(t.from, 'head', F.head.at[0], F.head.at[1], F.head.at[2]); put('→ ' + t.dest, 'head', F.head.at[0], F.head.at[1] + F.head.h, F.head.at[2]);
+  return write([...P.C.filter(c => c[0] !== 'IDAT' && c[0] !== 'IEND'), ['IDAT', await pipe(P.raw, new CompressionStream('deflate'))], ['IEND', new Uint8Array()]]);
+}
+export const draw = t => compose(t, async f => { const r = await fetch(SITE + f, { cf: { cacheTtl: 3600 } }); if (!r.ok) throw new Error(f); return r.arrayBuffer(); });
