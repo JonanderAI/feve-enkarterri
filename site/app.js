@@ -141,7 +141,8 @@ const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)]
 const scr = new THREE.Vector3();
 function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr.z < 1 && Math.abs(scr.x) < 1.1 && Math.abs(scr.y) < 1.1 ? [(scr.x + 1) / 2 * innerWidth, (1 - scr.y) / 2 * innerHeight] : null; }
 function tipOf(o) {
-  if (o.id !== sel) return; if (!o.tip.firstChild) { o.tip.innerHTML = '<span></span><i class="go"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i>'; o.tip.firstChild.textContent = o.t.badge; }
+  if (o.id !== sel) return; if (!o.tip.firstChild) { o.tip.innerHTML = '<span></span><i class="go"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></i>'; }
+  const w = short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]); if (o.tk !== w) { o.tk = w; o.tip.firstChild.textContent = w; o.tw = 58 + w.length * 8; }
   o.tip.lastChild.firstChild.style.transform = `rotate(${o.head + Math.PI / 2}rad)`;
 }
 function pins() {
@@ -152,12 +153,12 @@ function pins() {
     if (q) { const k = 6 * o.scale; scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + (far ? 1.5 : 5.5 * o.scale + 1), o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); o.arrow.style.transform = `rotate(${o.head}rad)`; } o.pin.classList.toggle('on', o.id === sel); o.pin.classList.toggle('next', nextIds.has(o.id) && !sel);
     if (!q) { o.pin.classList.add('off'); continue; }
     o.far = far; o.pin.classList.toggle('far', far && o.id !== sel);        // far away the marker rides on the track itself
-    if (far && o.id === sel) { o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 24, 84, 48]); tipOf(o); continue; }
+    if (far && o.id === sel) { o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 24, o.tw || 120, 48]); tipOf(o); continue; }
     if (far) { o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-50%)`; used.push([q[0], q[1], 34, 34]); tipOf(o); continue; }
     if (mq && Math.abs(q[0] - mq[0]) < 74 && q[1] - mq[1] > -50 && q[1] - mq[1] < 80) q[1] = mq[1] - 50;
     for (let k = 0; k < 4 && used.some(r => r[2] === 50 && Math.abs(r[0] - q[0]) < 40 && Math.abs(r[1] + 32 - q[1]) < 40); k++) q[0] += 42;
     o.pin.classList.remove('off'); o.pin.style.transform = `translate(${q[0]}px,${q[1] - 4}px) translate(-50%,-100%)`; used.push([q[0], q[1] - 32, 50, 56]);
-    if (o.id === sel) { tipOf(o); used.push([q[0], q[1] - 26, 84, 50]); }
+    if (o.id === sel) { tipOf(o); used.push([q[0], q[1] - 26, o.tw || 120, 50]); }
   }
   const so = live.get(sel), nextS = mode === 'cab' && so ? so.t.s[Math.min(so.w.i + (so.w.stop ? 0 : 1), so.t.s.length - 1)][0] : null;
   for (const s of byMe()) {
