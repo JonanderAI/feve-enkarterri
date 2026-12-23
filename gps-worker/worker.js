@@ -36,7 +36,7 @@ export function build(fleet, trips, alerts, now = Date.now() / 1000) {
     const head = plain(text), key = Object.keys(STATIONS).find(k => head.startsWith(k) || head.startsWith('LA ' + k) || head.startsWith('BILBAO LA ' + k)), ours = routes.length > 0 && routes.every(r => LINES.includes(r));
     if (!key && !ours) return [];
     // Basque first, then Spanish, split by // or by a wide gap; the station in capitals goes to its own field
-    const es = (text.includes('//') ? text.split('//') : text.trim().split(/\s{2,}/)).at(-1).trim().replace(/^[A-ZÁÉÍÓÚÜÑ\s-]{4,}\.\s*/, '');
+    const es = (text.includes('//') ? text.split('//') : text.trim().split(/\s{2,}/)).at(-1).trim().replace(/#\w+\s*/g, '').replace(/^[A-ZÁÉÍÓÚÜÑ\s-]{4,}\.\s*/, '');
     return [{ kind: KINDS.find(k => k[1].test(es))?.[0] || 'info', station: key ? STATIONS[key] : null, text: es, since: alert.activePeriod?.[0]?.start ? new Date(alert.activePeriod[0].start * 1000).toISOString() : null }];
   });
   return { at: madridToIso(fleet.fechaActualizacion), trains, cancelled: [...new Set(cancelled)], notices: notices.filter((n, i) => notices.findIndex(m => m.text === n.text) === i) };
