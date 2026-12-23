@@ -139,7 +139,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const n = b * 257 + a, q = (b + E) * N + a + E; if (w[n] <= 0 || w[n] >= .8 || near[q] > 17) continue; const rw = w0[Math.max(0, Math.min(256, Math.round(pz[q] / 8))) * 257 + Math.max(0, Math.min(256, Math.round(px[q] / 8)))], k = 1 - Math.min(1, Math.max(0, (.3 - rw) / .2)) * Math.min(1, Math.max(0, (Math.abs(o[n] / w[n] - G[q]) - 4) / 6)) * Math.min(1, (17 - near[q]) / 6); o[n] *= k; w[n] *= k; }
     for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const n = b * 257 + a; if (w[n] < 1) o[n] += (1 - w[n]) * G[(b + E) * N + a + E]; }
     // a river lies flat from bank to bank and falls gently along its course
-    { const wm = new Array(9), wet = (a, b) => { const I = a >> 8, J = b >> 8, q = (J + 1) * 3 + I + 1; let m = wm[q]; if (m === undefined) { const K = (i + I) + ',' + (j + J); m = wm[q] = this.fine[K] ? this.wet[K] ??= this.wetMask(i + I, j + J) : false; } return m ? m[(b & 255) * 256 + (a & 255)] : 0; };
+    { const wm = new Array(9), wet = (a, b) => { const I = a >> 8, J = b >> 8, q = (J + 1) * 3 + I + 1; let m = wm[q]; if (m === undefined) { const K = (i + I) + ',' + (j + J); m = wm[q] = this.fine[K] ? (this.raw ||= {})[K] ??= this.wetMask(i + I, j + J) : false; } return m ? m[(b & 255) * 256 + (a & 255)] : 0; };
       let any = river; for (let a = -1; a < 2 && !any; a++) for (let b = -1; b < 2; b++) if ((this.map[(i + a) + ',' + (j + b)]?.w || []).length || (this.map[(i + a) + ',' + (j + b)]?.v || []).some(q => q[0] > 1)) any = true;
       let V = new Float32Array(N * N).fill(NaN), V2 = V.slice(); const C = []; if (any) for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a, A = a - E, B = b - E; if (H[n] === H[n]) continue; const m = Math.max(wet(A, B), wet(A - 1, B), wet(A, B - 1), wet(A - 1, B - 1)); if (m >= 118) { C.push(n); V[n] = this.h0(ox + lo + a * 8, oz + lo + b * 8); } }
       if (C.length) {
@@ -147,6 +147,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
         for (let k = 0; k < 3; k++) { for (const n of C) { let v = V[n]; for (const e of [1, -1, N, -N]) if (V[n + e] < v) v = V[n + e]; V2[n] = v; } [V, V2] = [V2, V]; } for (let k = 0; k < 60; k++) { for (const n of C) { let v = V[n], c = 1; for (const e of [1, -1, N, -N]) if (V[n + e] === V[n + e]) { v += V[n + e]; c++; } V2[n] = v / c; } [V, V2] = [V2, V]; }
         const D = new Float32Array(N * N), on = new Uint8Array(N * N); for (const n of C) { D[n] = V[n] - this.h0(ox + lo + n % N * 8, oz + lo + (n / N | 0) * 8); on[n] = 1; }
         for (let k = 2; k < 6; k++) { const add = []; for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (on[n] || H[n] === H[n]) continue; let v = 0, c = 0; for (const e of [1, -1, N, -N]) if (on[n + e] === k - 1) { v += D[n + e]; c++; } if (c) add.push([n, v / c * .68]); } for (const [n, v] of add) { D[n] = v; on[n] = k; } }
+        { let S = D.slice(); const L = []; for (let n = N; n < N * N - N; n++) if (on[n]) L.push(n); for (let k = 0; k < 5; k++) { for (const n of L) { let v = D[n] * 2, c = 2; for (const e of [1, -1, N, -N]) if (on[n + e]) { v += D[n + e]; c++; } S[n] = v / c; } for (const n of L) D[n] = S[n]; } }
         for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const q = (b + E) * N + a + E, n = b * 257 + a; if (on[q] && w[n] < 1) o[n] += (1 - w[n]) * (on[q] === 1 ? D[q] - G[q] : D[q] - G[q] * .5); }
       } }
     // the hill above a railway cutting comes down in one smooth face
@@ -155,9 +156,17 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
   }
   // depth of river beds and road underpasses, from an 8 m mask per tile
   carve(x, z) {
-    const i = Math.floor(x / W), j = Math.floor(z / W), k = i + ',' + j; if (!this.fine[k]) return 0; const m = this.wet[k] ??= this.wetMask(i, j); if (!m) return 0;
+    const i = Math.floor(x / W), j = Math.floor(z / W), k = i + ',' + j; if (!this.fine[k]) return 0; const m = this.wet[k] ??= this.bed(i, j); if (!m) return 0;
     const u = Math.max(0, Math.min((x - i * W) / 8 - .5, 254.999)), v = Math.max(0, Math.min((z - j * W) / 8 - .5, 254.999)), a = u | 0, b = v | 0, p = u - a, q = v - b, o = b * 256 + a;
     return ((m[o] * (1 - p) + m[o + 1] * p) * (1 - q) + (m[o + 256] * (1 - p) + m[o + 257] * p) * q) / 255 * 9.2;
+  }
+  // the river bed without the steps of the 8 m mask, so that the banks run smooth; underpasses keep their sharp sides
+  bed(i, j) {
+    const k = i + ',' + j, m = (this.raw ||= {})[k] ??= this.wetMask(i, j); if (!m) return false; let a = Float32Array.from(m), b = new Float32Array(65536); const N = 256, sharp = new Uint8Array(65536), dry = new Uint8Array(65536);
+    for (const q of this.via.c) for (let n = 1; n < q.length; n += 2) { const u = Math.round((q[n] - i * W) / 8), v = Math.round((q[n + 1] - j * W) / 8); if (u < -4 || v < -4 || u > 260 || v > 260) continue; for (let y = Math.max(0, v - 4); y <= Math.min(255, v + 4); y++) sharp.fill(1, y * N + Math.max(0, u - 4), y * N + Math.min(256, u + 5)); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = y * N + x; if (!m[n]) dry[n] = 1; }
+    for (let r = 0; r < 3; r++) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = y * N + x; b[n] = a[n] * .5 + (a[n - (x > 0)] + a[n + (x < 255)]) * .25; } for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = y * N + x; a[n] = b[n] * .5 + (b[n - (y > 0 ? N : 0)] + b[n + (y < 255 ? N : 0)]) * .25; } }
+    const o = new Uint8Array(65536); for (let n = 0; n < 65536; n++) o[n] = sharp[n] ? m[n] : dry[n] ? Math.max(0, a[n] - 14) * .5 : Math.min(a[n], 128); return o;
   }
   wetMask(i, j) {
     const m = this.map[i + ',' + j] || {}, big = (m.v || []).filter(q => q[0] > 1), ox = i * W, oz = j * W, inT = (x, z) => x > ox - 90 && z > oz - 90 && x < ox + W + 90 && z < oz + W + 90, cuts = this.via.c.filter(c => inT(c[1], c[2])); if (!(m.w || []).length && !big.length && !cuts.length) return false;
@@ -304,7 +313,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     this.lens(mt, s => { s.uniforms.kind = { value: kind }; { const P = PAL[this.style], c = v => ({ value: new THREE.Color(v) }); s.uniforms.cRoad = c(P.road); s.uniforms.cKerb = c(P.casing); s.uniforms.cWalk = c(P.walk); s.uniforms.cWater = c(P.water); s.uniforms.cBank = c('#c3cad3'); s.uniforms.cGreen = c('#cfe0cf'); s.uniforms.cPark = c('#cfd6e0'); s.uniforms.cPitch = c('#bcd8c1'); }
       s.vertexShader = (kind > 1 ? 'attribute vec3 rc;varying vec3 vRc;\n' : '') + 'attribute float zo;varying float vZo;varying vec3 vNw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZo=zo;vNw=normal;' + (kind > 1 ? 'vRc=rc;' : '')).replace('#include <project_vertex>', '#include <project_vertex>' + (kind === 2 ? '\n{float e=length(mvPosition.xyz);vec4 q=projectionMatrix*vec4(mvPosition.xyz*(1.-min(1.8,e*.25)/e),1.);gl_Position.z=q.z/q.w*gl_Position.w;}' : ''));
       s.fragmentShader = `${kind > 1 ? 'varying vec3 vRc;' : ''}uniform int kind;uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform sampler2D sd;uniform sampler2D sd2;uniform vec4 hiR;uniform vec4 pR;uniform vec3 cRoad;uniform vec3 cKerb;uniform vec3 cWalk;uniform vec3 cWater;uniform vec3 cBank;uniform vec3 cGreen;uniform vec3 cPark;uniform vec3 cPitch;varying float vZo;varying vec3 vNw;
-float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float hs(vec2 p){p=fract(mod(p,289.)*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 ` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 float wat0=-1.;
@@ -321,7 +330,7 @@ if(hiR.w>.5){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=smoothstep(
   if(q.b>-w){const float H=2.6;vec2 b=hq+go*H/hiR.z;float d=(texture2D(sd,b).b-.5)*6.,in1=smoothstep(-w,w,d),low=clamp(q.b/max(.05,q.b-d),0.,1.);
     float sh=smoothstep(-.5,.5,(texture2D(sd,b+vec2(-.84,.68)*H/hiR.z).b-.5)*6.);
     vec3 bank=mix(cBank,cBank*.74,low);vec3 wa=mix(cWater*1.1,cWater*.86,smoothstep(.2,3.,d));wa*=mix(.84,1.,sh);
-    vec2 wp=vWp.xz+go*H;float n1=ns(wp*.35+uT*.22)-.5,n2=ns(wp*.8-uT*.31)-.5;float fr=pow(1.-clamp(-vd.y+(n1+n2)*.16,0.,1.),2.6);
+    vec2 wp=vWp.xz+go*H;float n1=ns(mat2(.8,.6,-.6,.8)*wp*.35+uT*.22)-.5,n2=ns(mat2(.6,-.8,.8,.6)*wp*.8-uT*.31)-.5;float fr=pow(1.-clamp(-vd.y+(n1+n2)*.16,0.,1.),2.6);
     wa=mix(wa,vec3(.88,.94,1.),fr*.72);wa+=vec3(.1)*(1.-smoothstep(.0,.55,d+n2*.5))*in1;
     c=mix(c,mix(bank,wa,in1),wt);wat0=wt*in1;}else wat0=0.;
   c=mix(c,cKerb,smoothstep(-w,w,q.g+.14)*.8);c=mix(c,cWalk,smoothstep(-w,w,q.g));
@@ -335,11 +344,11 @@ float fd=clamp(1.-vViewPosition.z/520.,0.,1.);
 {vec3 nw=normalize(vNw);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638,hi2=smoothstep(30.,820.,vWp.y),k=.3;
 vec3 flat0=diffuseColor.rgb;diffuseColor.rgb*=clamp(1.+sh*k,.82,1.14);diffuseColor.rgb*=1.-(1.-nw.y)*.2;
 diffuseColor.rgb*=mix(vec3(.94,.96,.99),vec3(1.09,1.075,1.05),hi2);diffuseColor.rgb=mix(diffuseColor.rgb,flat0,wat);}
-if(wat>.01){float rip=ns(vWp.xz*.09+uT*.13)+ns(vWp.xz*.23-uT*.19);diffuseColor.rgb*=1.+wat*(rip-1.)*.16;}`)
+if(wat>.01){float rip=ns(mat2(.8,.6,-.6,.8)*vWp.xz*.09+uT*.13)+ns(mat2(.6,-.8,.8,.6)*vWp.xz*.23-uT*.19);diffuseColor.rgb*=1.+wat*(rip-1.)*.16;}`)
         .replace('#include <opaque_fragment>', `
 outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);   // soft shade: slopes and shadows never go dark
 if(wat>.01)outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.04,wat*.8);
-if(wat>.01)outgoingLight+=wat*pow(ns(vWp.xz*1.1+uT*.7)*ns(vWp.xz*.9-uT*.6),6.)*2.2;
+if(wat>.01)outgoingLight+=wat*pow(ns(mat2(.88,.47,-.47,.88)*vWp.xz*1.1+uT*.7)*ns(mat2(.6,-.8,.8,.6)*vWp.xz*.9-uT*.6),7.)*.7;
 #include <opaque_fragment>`)
         ;
     });
@@ -427,7 +436,9 @@ const boxG = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y
 async function decks(world, G) {
   const H = world.decks = {}, cells = {}, col = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; }, C = { road: col('#ffffff'), line: col('#a3adbb'), kerb: col('#b3bdca'), wall: col('#dfe4ea'), slab: col('#c6ced8'), pier: col('#d3d9e1'), dark: col('#2b3038') };
   const smooth = y => { for (let r = 0; r < 6; r++) { let a = y[0]; for (let i = 1; i < y.length - 1; i++) { const b = y[i]; y[i] = b * .5 + (a + y[i + 1]) * .25; a = b; } } return y; };
-  const all = []; for (const q of world.via.h) {
+  // a piece that turns back on itself is two carriageways
+  const L0 = []; for (const q of world.via.h) { const at = i => [q[3 + i * 3], q[4 + i * 3]], n = (q.length - 3) / 3; let from = 0; for (let i = 1; i < n - 1; i++) { const a = at(i - 1), b = at(i), c = at(i + 1); if ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < -.3 * Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1])) { if (i - from > 0) L0.push([...q.slice(0, 3), ...q.slice(3 + from * 3, 6 + i * 3)]); from = i + 1; } } if (n - from > 1) L0.push(from ? [...q.slice(0, 3), ...q.slice(3 + from * 3)] : q); }
+  const all = []; for (const q of L0) {
     await breathe(); let [w, k, t] = q; const abs = t === 3; if (abs) t = 1; const n = (q.length - 3) / 3, P = [], g = [], y = [], S = []; for (let i = 0; i < n; i++) { const x = q[3 + i * 3], z = q[4 + i * 3]; P.push([x, z]); g.push(world.h(x, z) + world.carve(x, z)); y.push((abs ? 0 : g[i]) + q[5 + i * 3] + .1); } if (!abs) smooth(y);
     // a tunnel stays below the hill even where a valley dips between its mouths; a deck never sinks into the ground
     // a short one with hardly any hill on top is just the road passing under the tracks
@@ -440,6 +451,10 @@ async function decks(world, G) {
     if (abs) for (const e of [0, n - 1]) { let r = -1e9; for (const o of [-w / 2 - .4, 0, w / 2 + .4]) r = Math.max(r, world.hm(P[e][0] + S[e][0] * o, P[e][1] + S[e][1] * o) + .1 - y[e]); if (r <= 0 || r > 9) continue; let d = 0; for (let i = e, v = e ? -1 : 1; i >= 0 && i < n && d < 80; i += v) { const u = 1 - d / 80, q = P[i + v]; y[i] += r * u * u * (3 - 2 * u); if (!q) break; d += Math.hypot(q[0] - P[i][0], q[1] - P[i][1]); } }
     all.push({ w, k, t, n, P, g, y, S });
   }
+  // two pieces of one road with only a few metres of ground between them are one piece: that bit has no level ground to lie on
+  { const E = []; all.forEach(d => { if (d.t !== 2) for (const i of [0, d.n - 1]) { const a = d.P[i], b = d.P[i ? i - 1 : 1], l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; E.push({ d, i, x: a[0], z: a[1], u: (a[0] - b[0]) / l, v: (a[1] - b[1]) / l }); } }); const C = new Map(), key = (a, b) => a + ',' + b; for (const e of E) { const k = key(Math.floor(e.x / 26), Math.floor(e.z / 26)); (C.get(k) || C.set(k, []).get(k)).push(e); }
+    const round = e => { const o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of C.get(key(Math.floor(e.x / 26) + a, Math.floor(e.z / 26) + b)) || []) if (q.d !== e.d) o.push(q); return o; }; for (const e of E) e.free = !round(e).some(q => Math.hypot(q.x - e.x, q.z - e.z) < 1.6);
+    for (const e of E) { if (!e.free) continue; let b = 26, o = null; for (const q of round(e)) { const l = Math.hypot(q.x - e.x, q.z - e.z); if (q.free && q.d.k === e.d.k && l < b && ((q.x - e.x) * e.u + (q.z - e.z) * e.v) / l > .8 && -(q.u * e.u + q.v * e.v) > .7) { b = l; o = q; } } if (!o) continue; e.free = o.free = false; const { d } = e, q = o.d, end = [d.P, d.g, d.y, d.S], S = q.S[o.i], c = Math.sign(S[0] * d.S[e.i][0] + S[1] * d.S[e.i][1]) || 1, add = [[o.x, o.z], q.g[o.i], q.y[o.i], [S[0] * c, S[1] * c]]; end.forEach((L, n) => e.i ? L.push(add[n]) : L.unshift(add[n])); d.n++; } }
   // pieces that follow one another meet at the same height and heading
   const ends = new Map(), at0 = p => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3); for (const d of all) for (const i of [0, d.n - 1]) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const k = (Math.round(d.P[i][0] / 3) + a) + ',' + (Math.round(d.P[i][1] / 3) + b); (ends.get(k) || ends.set(k, []).get(k)).push([d, i]); }
   // an end moves to the height it is given and takes the deck along with it, more of it the bigger the change
@@ -452,36 +467,44 @@ async function decks(world, G) {
   // everything that meets at a point meets at one height: the highest, so no ramp sinks into the ground
   for (const L of jobs) { const H = L.map(([q, j]) => q.y[j]), v = L.some(([q]) => q.t !== L[0][0].t) ? Math.max(...H) : H.reduce((a, b) => a + b, 0) / H.length; for (const [q, j] of L) lift(q, j, v); }
   for (const d of all) for (const [i, v] of d.turn || []) d.S[i] = v;
+  // no sudden change of slope: each three points share the correction, the ends stay where they were joined and nothing goes underground
+  const low = (d, i) => Math.max(...[-d.w / 2 - .4, 0, d.w / 2 + .4].map(o => world.hm(d.P[i][0] + d.S[i][0] * o, d.P[i][1] + d.S[i][1] * o) - (d.R?.[i] || 0) * o)) + .1;
+  // where it comes down on a hillside it leans as the ground does
+  const lean = (d, i) => { const o = d.w / 2 + .4, h = v => world.hm(d.P[i][0] + d.S[i][0] * v, d.P[i][1] + d.S[i][1] * v), r = Math.max(-.6, Math.min(.6, (h(o) - h(-o)) / 2 / o)); let l = 0; d.R ||= d.y.map(() => 0); for (let k = i, v = i ? -1 : 1; k >= 0 && k < d.n && l < 30; k += v) { const u = 1 - l / 30, q = d.P[k + v]; if (!q) break; d.R[k] = r * u * u * (3 - 2 * u); l += Math.hypot(q[0] - d.P[k][0], q[1] - d.P[k][1]); } d.F = null; };
+  const ease = d => { if (d.t === 2 || d.n < 4) return; const { P, y, n } = d, F = d.F ||= P.map((p, i) => d.t === 1 ? Math.max(low(d, i), y[i] - 1) : low(d, i)), L = P.map((p, i) => i ? Math.max(2, Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1])) : 1);
+    for (let r = 0; r < 150; r++) { let any = false; for (let i = 1; i < n - 1; i++) { const a = 1 / L[i], b = 1 / L[i + 1], k = (y[i + 1] - y[i]) * b - (y[i] - y[i - 1]) * a, m = .012 + .003 * (L[i] + L[i + 1]), e = Math.abs(k) - m; if (e < .004) continue; any = true; const p = i > 1 ? a : 0, q = i < n - 2 ? b : 0, c = a + b, u = Math.sign(k) * e / (p * a + q * b + c * c); y[i] = Math.max(F[i], y[i] + c * u); if (p) y[i - 1] = Math.max(F[i - 1], y[i - 1] - p * u); if (q) y[i + 1] = Math.max(F[i + 1], y[i + 1] - q * u); } if (!any) break; } };
   // a slip road that ends on the side of another deck takes its height there
   { const C = new Map(), key = (x, z) => Math.floor(x / 24) + ',' + Math.floor(z / 24); all.forEach(d => { if (d.t !== 2) for (let i = 0; i < d.n - 1; i++) { const k = key(d.P[i][0], d.P[i][1]); (C.get(k) || C.set(k, []).get(k)).push([d, i]); } });
-    for (const d of all) if (d.t !== 2) for (const [e, i] of [[0, 0], [1, d.n - 1]]) { if (d.on[e]) continue; const [x, z] = d.P[i]; let b = 5, y = null; for (const turn of [.8, 0]) if (y == null) for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const [o, j] of C.get(key(x + a * 24, z + c * 24)) || []) { if (o === d || Math.abs(o.S[j][0] * d.S[i][0] + o.S[j][1] * d.S[i][1]) < turn) continue; const [p, q] = [o.P[j], o.P[j + 1]], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))), m = Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z), h = o.y[j] + (o.y[j + 1] - o.y[j]) * t; if (m < b && Math.abs(h - d.y[i]) < 13) { b = m; y = h; } } if (y != null) { lift(d, i, y); continue; }
+    for (let round = 0; round < 4; round++) { if (round) for (const d of all) ease(d); await breathe(); for (const d of all) if (d.t !== 2) for (const [e, i] of [[0, 0], [1, d.n - 1]]) { if (d.on[e]) continue; const [x, z] = d.P[i]; let b = 5, y = null, to = null; for (const turn of [.8, 0]) if (y == null) for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const [o, j] of C.get(key(x + a * 24, z + c * 24)) || []) { if (o === d || Math.abs(o.S[j][0] * d.S[i][0] + o.S[j][1] * d.S[i][1]) < turn) continue; const [p, q] = [o.P[j], o.P[j + 1]], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))), m = Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z), h = o.y[j] + (o.y[j + 1] - o.y[j]) * t; if (m < b && Math.abs(h - d.y[i]) < 13) { b = m; y = h; to = [p[0] + dx * t, p[1] + dz * t]; } } if (y != null) { lift(d, i, y); if (round === 3) (d.tail ||= []).push([e, to]); continue; }
       // and one that meets a road on the ground comes down to it
-      const g = i => Math.max(...[-d.w / 2 - .4, 0, d.w / 2 + .4].map(o => world.hm(d.P[i][0] + d.S[i][0] * o, d.P[i][1] + d.S[i][1] * o))) + .1, h = g(i); if (d.y[i] - h > .08 && d.y[i] - h < 13) { lift(d, i, h); let l = 0; for (let k = i, v = i ? -1 : 1; k >= 0 && k < d.n && l < 220; k += v) { d.y[k] = Math.max(d.y[k], g(k)); const q = d.P[k + v]; if (q) l += Math.hypot(q[0] - d.P[k][0], q[1] - d.P[k][1]); } } } }
+      lean(d, i); const g = i => low(d, i), h = g(i); if (d.y[i] - h > .08 && d.y[i] - h < 13) { lift(d, i, h); let l = 0; for (let k = i, v = i ? -1 : 1; k >= 0 && k < d.n && l < 220; k += v) { d.y[k] = Math.max(d.y[k], g(k)); const q = d.P[k + v]; if (q) l += Math.hypot(q[0] - d.P[k][0], q[1] - d.P[k][1]); } } } } }
+  // the last metre or two up to that deck
+  for (const d of all) for (const [e, [x, z]] of d.tail || []) { const i = e ? d.n - 1 : 0, a = d.P[i], b = d.P[e ? i - 1 : 1], l = Math.hypot(x - a[0], z - a[1]), k = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; if (l < .8 || ((x - a[0]) * (a[0] - b[0]) + (z - a[1]) * (a[1] - b[1])) / l / k < .5) continue; const add = [[x, z], d.g[i], d.y[i] - .015, d.S[i], d.R?.[i] || 0]; [d.P, d.g, d.y, d.S, d.R].forEach((L, n) => L && (e ? L.push(add[n]) : L.unshift(add[n]))); d.n++; }
   all.forEach((d, id) => { for (let i = 0; i < d.n - 1; i++) for (let u = 0; u < 1; u += .34) { const { P, S, y } = d, x = P[i][0] + (P[i + 1][0] - P[i][0]) * u, z = P[i][1] + (P[i + 1][1] - P[i][1]) * u; (H[Math.floor(x / 16) + ',' + Math.floor(z / 16)] ||= []).push([x, z, y[i] + (y[i + 1] - y[i]) * u, d.w / 2, S[i][1], -S[i][0], d.t, id]); } });
   // no parapet where another road joins at the same level
   const joined = (x, z, h, id) => { const I = Math.floor(x / 16), J = Math.floor(z / 16); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of H[(I + a) + ',' + (J + b)] || []) if (v[7] !== id && Math.abs(v[2] - h) < 1.3 && Math.hypot(v[0] - x, v[1] - z) < v[3] + .5) return true; return false; };
   for (let id = 0; id < all.length; id++) {
-    await breathe(); const { w, k, t, n, P, g, y, S, on } = all[id];
+    await breathe(); const { w, k, t, n, P, g, y, S, on, R } = all[id];
     const m = cells[Math.floor(P[0][0] / 700) + ',' + Math.floor(P[0][1] / 700)] ||= { p: [], c: [], i: [] }, hw = w / 2, e = hw + .4, brd = t === 1;
-    const strip = (c, f) => { let o = -1; for (let i = 0; i < n; i++) { const v = f(i), b = m.p.length / 3; if (!v) { o = -1; continue; } for (const [s, h] of v) { m.p.push(P[i][0] + S[i][0] * s, h, P[i][1] + S[i][1] * s); m.c.push(...c); } if (o >= 0) m.i.push(o, b, o + 1, o + 1, b, b + 1); o = b; } };
+    const strip = (c, f, back) => { let o = -1; for (let i = 0; i < n; i++) { const v = f(i), b = m.p.length / 3; if (!v) { o = -1; continue; } for (const [s, h] of v) { m.p.push(P[i][0] + S[i][0] * s, R ? h + s * R[i] : h, P[i][1] + S[i][1] * s); m.c.push(...c); } if (o >= 0) back ? m.i.push(o, b, o + 1, o + 1, b, b + 1) : m.i.push(o, o + 1, b, o + 1, b + 1, b); o = b; } };
     strip(C['r' + k] ||= col(roadInk(PAL[world.style], k)), i => [[-hw, y[i]], [hw, y[i]]]);
     for (const s of [-1, 1]) {
       const free = P.map((p, i) => !joined(p[0] + S[i][0] * s * (e - .1), p[1] + S[i][1] * s * (e - .1), y[i], id)), end = i => Math.min(1, Math.min(on[0] ? 9 : i, on[1] ? 9 : n - 1 - i) / 1.5), r = i => !free[i] ? 0 : brd ? .1 + .5 * end(i) : .06;
-      strip(C.kerb, i => free[i] ? [[s * hw, y[i]], [s * hw, y[i] + r(i)]] : null); strip(C.kerb, i => free[i] ? [[s * hw, y[i] + r(i)], [s * e, y[i] + r(i)]] : null);
-      if (t === 2) continue; const low = i => brd ? y[i] - 1.1 : Math.min(g[i] - 1.2, y[i] - .5), out = i => brd ? e : e + Math.min(2, Math.max(0, y[i] - g[i]) * .3); strip(brd ? C.slab : C.wall, i => [[s * e, y[i] + r(i)], [s * out(i), low(i)]]);
-      if (k === 5) strip(C.line, i => !free[i] ? null : [[s * (hw - .85), y[i] + .035], [s * (hw - .6), y[i] + .035]]);
+      strip(C.kerb, i => free[i] ? [[s * hw, y[i]], [s * hw, y[i] + r(i)]] : null, s < 0); strip(C.kerb, i => free[i] ? [[s * hw, y[i] + r(i)], [s * e, y[i] + r(i)]] : null, s < 0);
+      if (t === 2) continue; const low = i => brd ? y[i] - 1.1 : Math.min(g[i] - 1.2, y[i] - .5, world.hm(P[i][0] + S[i][0] * s * (e + 1), P[i][1] + S[i][1] * s * (e + 1)) - .8 - (R ? R[i] * s * e : 0)), out = i => brd ? e : e + Math.min(2, Math.max(0, y[i] - g[i]) * .3); strip(brd ? C.slab : C.wall, i => [[s * e, y[i] + r(i)], [s * out(i), low(i)]], s < 0);
+      if (k === 5) strip(C.line, i => !free[i] ? null : [[s * (hw - .85), y[i] + .035], [s * (hw - .6), y[i] + .035]], s < 0);
     }
-    if (brd) strip(C.slab, i => [[-e, y[i] - 1.1], [e, y[i] - 1.1]]);
+    if (brd) strip(C.slab, i => [[-e, y[i] - 1.1], [e, y[i] - 1.1]], true);
     // tunnel mouths: a concrete gallery from the portal to where the hill covers the road
     if (t === 2) for (const [a, d] of [[0, 1], [n - 1, -1]]) {
       if (g[a] - y[a] > 4.5) continue; let z = a; while (z + d >= 0 && z + d < n && g[z] - y[z] < 7.2) z += d;
       const A = Math.min(a, z), Z = Math.max(a, z), o = hw + 1.3, on = f => i => i >= A && i <= Z ? f(i) : null;
-      for (const s of [-1, 1]) strip(C.wall, on(i => [[s * o, y[i] - 1], [s * o, y[i] + 6.6]]));
+      for (const s of [-1, 1]) strip(C.wall, on(i => [[s * o, y[i] - 1], [s * o, y[i] + 6.6]]), s > 0);
       strip(C.wall, on(i => [[-o, y[i] + 6.6], [o, y[i] + 6.6]]));
       const quad = (c, x0, x1, h0, h1, back) => { const k0 = m.p.length / 3, q = P[a], v = S[a], fx = -v[1] * d * back, fz = v[0] * d * back; for (const [x, h] of [[x0, h0], [x1, h0], [x0, h1], [x1, h1]]) { m.p.push(q[0] + v[0] * x - fx, y[a] + h, q[1] + v[1] * x - fz); m.c.push(...c); } m.i.push(k0, k0 + 1, k0 + 2, k0 + 2, k0 + 1, k0 + 3); };
       quad(C.dark, -o + .1, o - .1, 0, 5.4, 0); for (const s of [-1, 1]) quad(C.wall, s * (hw + .4), s * o, -1, 6.6, .12); quad(C.wall, -o, o, 5.3, 7.1, .12);
     }
-    if (k > 2 && k < 6) { let d = 0, on = 0; for (let i = 0; i < n - 1; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); for (let a = Math.ceil(d / 12) * 12; a < d + L; a += 12) { const at = v => { const f = Math.min(1, (v - d) / L), sx = S[i][0], sz = S[i][1], x = P[i][0] + (P[i + 1][0] - P[i][0]) * f, z = P[i][1] + (P[i + 1][1] - P[i][1]) * f, h = y[i] + (y[i + 1] - y[i]) * f + .035; return [[x - sx * .15, h, z - sz * .15], [x + sx * .15, h, z + sz * .15]]; }, b = m.p.length / 3; for (const v of [...at(a), ...at(Math.min(d + L, a + 4.6))]) { m.p.push(...v); m.c.push(...C.line); } m.i.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } d += L; } }
+    if (k > 2 && k < 6) { let d = 0, on = 0; for (let i = 0; i < n - 1; i++) { const L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); for (let a = Math.ceil(d / 12) * 12; a < d + L; a += 12) { const at = v => { const f = Math.min(1, (v - d) / L), sx = S[i][0], sz = S[i][1], x = P[i][0] + (P[i + 1][0] - P[i][0]) * f, z = P[i][1] + (P[i + 1][1] - P[i][1]) * f, h = y[i] + (y[i + 1] - y[i]) * f + .035; return [[x - sx * .15, h, z - sz * .15], [x + sx * .15, h, z + sz * .15]]; }, b = m.p.length / 3; for (const v of [...at(a), ...at(Math.min(d + L, a + 4.6))]) { m.p.push(...v); m.c.push(...C.line); } m.i.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } d += L; } }
   }
   for (const [x, z, o, w] of world.via.q) { const g0 = world.h(x, z), want = g0 + world.carve(x, z) + o; let q = null, near = 5; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const v of H[(Math.floor(x / 16) + a) + ',' + (Math.floor(z / 16) + b)] || []) { const e = Math.hypot(v[0] - x, v[1] - z) + Math.abs(v[2] - want) * .4; if (v[6] === 1 && e < near) { near = e; q = v; } } if (!q) continue;
     const m = cells[Math.floor(x / 700) + ',' + Math.floor(z / 700)] ||= { p: [], c: [], i: [] }, top = q[2] - 1.05, yaw = Math.atan2(q[4], q[5]), wd = q[3] * 2, hd = Math.min(1.5, (top - g0) * .3), foot = wd * .36, tk = 1.5;

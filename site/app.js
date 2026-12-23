@@ -473,7 +473,7 @@ function drawDetail() {
   }
   const off1 = q => !o?.gps ? 0 : o.late >= 0 ? o.rep >= 1 ? Math.round(o.late) : 0 : Math.round(drift(o.late, q[1], o.m0));
   const s = t.s, myI = callOf(t, me), i0 = o ? (o.w.stop ? o.w.i : o.w.i + 1) : 0, j0 = Math.max(0, i0 - 1);
-  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', i === myI && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', i >= i0 && off1(q) > 0 ? 'late' : '', hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? off1(q) : 0)))); return l; }));
+  $('stops').replaceChildren(...s.slice(j0).map((q, j) => { const i = j + j0, l = el('li', [i < i0 && 'done', o && !o.w.stop && i === o.w.i && 'seg-on', o && i === i0 && 'nx', i === myI && 'my'].filter(Boolean).join(' ')), m = q[1] - (o?.m ?? 0); if (o && !o.w.stop && i === o.w.i) { l.style.setProperty('--f', clamp((o.m - q[2]) / Math.max(.3, s[i + 1][1] - q[2]), 0, 1).toFixed(3)); } l.append(el('span', '', name(q[0])), el('small', '', ''), el('span', i >= i0 && off1(q) > 0 ? 'late' : '', (t.bus && !o?.gps && i ? '~' : '') + hm((i === s.length - 1 ? q[1] : q[2]) + (i >= i0 ? off1(q) : t.bus && o?.gps && i ? Math.round(o.late) : 0)))); return l; }));
 }
 // the towns come in three groups, so it is clear what each one has
 const has = k => { const t = towns.get(k); return !t ? '' : t.st.length ? t.bus ? _t('Con tren y bus') : _t('Solo tren') : _t('Solo bus'); };
