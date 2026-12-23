@@ -1,4 +1,4 @@
-// Loading scene, set in the town you saved: its name on the boards, its trains or its buses, and a few cameras taking turns.
+// Loading scene, set in the town you saved: its name on the boards, its trains or its buses, seen from above.
 import * as THREE from 'three';
 import { makeTrain, setTrainNight, setDoors } from './trenes.js';
 import { mergeColored } from './mundo.js';
@@ -10,7 +10,7 @@ const ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v);
 // { n: name, l: 'B' | 'S' | '' (its railway), c: lines and destinations of its buses }, kept by the page when you choose a town
 const home = () => { try { const v = JSON.parse(localStorage.getItem('feve-casa')); if (v?.n) return v; } catch { } return { n: 'Sodupe', l: 'B', c: [['A0651', 'Balmaseda'], ['A0651', 'Bilbao']] }; };
 export function startLoader(renderer) {
-  const H = home(), rail = !!H.l, C = H.c?.length ? H.c : null; let seed = [...H.n].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const H = home(), rail = !!H.l, C = H.c?.length ? H.c : null; let seed = [...H.n].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 1, 700), sky = 0xeef1f5; scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 90, 300);
   const sun = new THREE.DirectionalLight(0xfffaf2, 2.15); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 10, far: 240 }); sun.shadow.normalBias = .1; scene.add(sun, sun.target, new THREE.HemisphereLight(0xf6f9ff, 0xc3c8d2, 2.2));
   const std = o => new THREE.MeshStandardMaterial({ roughness: .92, side: THREE.DoubleSide, ...o }), M = { land: std({ color: 0xd6dce4 }), water: std({ color: 0xa9cfea, roughness: .3 }), road: std({ color: 0xf7f8fa }), kerb: std({ color: 0xb9c2ce }), bed: std({ color: 0xb9c0ca }), tie: std({ color: 0xe9edf1 }), rail: std({ color: 0x7f8790, metalness: .6, roughness: .3 }), plat: std({ color: 0xf6f7f8 }), edge: std({ color: 0xd9b45a }), pole: std({ color: 0xaeb6bf }), roof: std({ color: 0xcdd3da }), glass: std({ color: 0xc9dbe6, transparent: true, opacity: .45 }), vc: std({ vertexColors: true }) };
@@ -50,27 +50,14 @@ export function startLoader(renderer) {
   const bus = C ? [makeBus(...C[0]), makeBus(...(C[1] || C[0]))] : []; bus.forEach((b, i) => { b.userData.xray[0].visible = false; b.rotation.y = i ? Math.PI : 0; b.position.set(i ? 18.9 : 15.1, -.63, 0); scene.add(b); });
   // brakes into the platform and waits there with the doors open for as long as the map takes
   // the scene has its own clock: if the machine stalls while it builds the map, the trains wait instead of jumping
-  // cameras: along the line, from the platform, from above, across the road and beside the wheels. Each visit starts with a different one
-  const V = new THREE.Vector3(), T3 = new THREE.Vector3(), CUT = 3.4; let kept = null; const SHOTS = rail ? [
-    (z, u, t) => { const a = .86 - u * .16, D = t ? 104 : 66; return [[Math.sin(a) * D * .6 + 3, 2.2 + D * .27, z + 2 + Math.cos(a - .3) * D * .95], [-1, 2.2, z + 2]]; },
-    (z, u, t) => [[-5.2 - u * .4, 2.7, Math.max(z + 27, 12) + 12 + (t ? 9 : 0)], [-3.2, 2.7, Math.max(z + 14, -20)]],
-    (z, u, t) => { const a = .9 + u * .35, D = t ? 92 : 62; return [[Math.sin(a) * D * .62, D * .8, z + Math.cos(a) * D * .62], [0, 0, z + 2]]; },
-    (z, u, t) => { const D = t ? 48 : 27; return [[-GAP + D, 13 + D * .2, z + 15 - u * 7], [-GAP, 2, z + 5 - u * 4]]; },
-    (z, u, t) => [[5.2 + (t ? 2 : 0), 2.5, z + 34 + (t ? 9 : 0) - u * 5], [-1.8, 2.1, z + 11]]
-  ] : [
-    (z, u, t) => { const a = .8 - u * .2, D = t ? 46 : 29; return [[15 - Math.sin(a) * D * .75, 2 + D * .24, z + Math.cos(a) * D], [14.5, .8, z + 1]]; },
-    (z, u, t) => [[10.8, 1.5, 19 + (t ? 8 : 0) - u * 1.5], [14.2, 1, Math.max(z, -26)]],
-    (z, u, t) => { const a = -.7 + u * .4, D = t ? 60 : 40; return [[14 + Math.sin(a) * D * .6, D * .8, z + Math.cos(a) * D * .6], [14, 0, z]]; },
-    (z, u, t) => { const D = t ? 34 : 19; return [[15 + D, 3.6, z + 9 - u * 5], [14, 1, z + 1]]; }
-  ]; let first = 0; try { first = still ? 0 : (+localStorage.getItem('feve-cam') || 0) % SHOTS.length; localStorage.setItem('feve-cam', first + 1); } catch { }
   const STOP = rail ? 8 : 6.5, FROM = rail ? -118 : -84; let run = true, out = 0, prev = performance.now(), zoom = 0, s = 0, step = 1 / 60;
   function frame() {
     if (!run) return; const t = performance.now(), raw = Math.min(.05, (t - prev) / 1000); prev = t; step += (raw - step) * .15; const dt = step; s += dt; zoom += (out - zoom) * dt * 2;
     const k = Math.min(1, s / STOP), z = FROM * (1 - k) ** 2; put(own, -GAP, z, 1); setDoors(own, ease((s - STOP - .5) / 1.3), -1);
     const zo = 30 - 1.5 * Math.max(0, s - .6) ** 2; other.visible = rail && zo > -300; put(other, GAP, zo, -1);
     bus.forEach((b, i) => { const d = i ? 62 - s * 11.5 : !rail ? z : -92 + s * 11.8 - 1.5 * Math.max(0, s - 6); if (!rail && !i) setBusDoors(b, ease((s - STOP - .5) / 1.3)); b.position.z = d; for (const q of b.userData.wheels[0][0]) q.rotation.x = Math.abs(s * 24) % 6.283; });
-    const w = innerWidth, h = innerHeight, tall = w < h, n = still ? 0 : Math.floor(s / CUT), u = s / CUT - n, v = SHOTS[(first + n) % SHOTS.length], [P, L] = out ? kept ||= v(z, u, tall) : v(z, u, tall);
-    cam.aspect = w / h; V.set(...P); T3.set(...L); V.sub(T3).multiplyScalar(1 + zoom * .5); V.y += zoom * V.length() * .35; cam.position.copy(T3).add(V); cam.setViewOffset(w, h, 0, h * .07, w, h); cam.lookAt(T3); cam.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight, tall = w < h, g = 1 - Math.exp(-s / 9), a = .56 - g * .34, e = .27 + g * .06 + zoom * .4, D = (rail ? tall ? 104 : 66 : tall ? 62 : 40) * (1 + zoom * .35), y = rail ? 2.2 : 1, cz = z * .94 + 2, x0 = rail ? 0 : 15;
+    cam.aspect = w / h; cam.position.set(x0 + Math.sin(a + .35) * Math.cos(e) * D * .62 + 3, y + Math.sin(e) * D, cz + Math.cos(a) * Math.cos(e) * D); cam.setViewOffset(w, h, 0, h * .07, w, h); cam.lookAt(x0 - 1, y, cz); cam.updateProjectionMatrix();
     sun.position.set(48, 78, z + 44); sun.target.position.set(0, 0, z); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); requestAnimationFrame(frame);
   }
   frame();
