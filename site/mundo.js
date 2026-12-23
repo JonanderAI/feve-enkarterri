@@ -19,7 +19,6 @@ const HOLE = `uniform vec4 cut;uniform vec2 cutD;
 float hole(vec2 p){p-=cut.xy;p=vec2(dot(p,cutD)/1.3,p.y*cutD.x-p.x*cutD.y);float a=atan(p.y,p.x);return length(p)/(cut.z*(1.+.07*sin(a*2.+1.)+.06*sin(a*3.+2.2)+.035*sin(a*5.+.6)+.015*sin(a*11.)));}
 float grain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}
 `, rim = a => 1 + .07 * Math.sin(a * 2 + 1) + .06 * Math.sin(a * 3 + 2.2) + .035 * Math.sin(a * 5 + .6) + .015 * Math.sin(a * 11);
-const t0 = new THREE.Vector3();
 export class World {
   constructor(scene, data) {
     Object.assign(this, { scene, map: data.mapa, bld: data.edificios });
@@ -39,15 +38,22 @@ export class World {
   }
   // everything around the detailed map: one coarse relief with the sea, so the land never ends in white
   makeFar(d) {
-    const n = d.h.length, S = d.s, p = new Float32Array(n * n * 3), c = new Float32Array(n * n * 3), ix = [], H = d.h.map(r => cum(r)), land = new THREE.Color(PAL[this.style].land), sea = new THREE.Color('#b4d2e8'), t = new THREE.Color(), nw = new THREE.Vector3(), L = new THREE.Vector3(-.62, .62, .42).normalize();
-    const X0 = this.x0 * W + 600, X1 = (this.x0 + this.nx) * W - 600, Z0 = this.y0 * W + 600, Z1 = (this.y0 + this.ny) * W - 600, at = (i, j) => H[Math.max(0, Math.min(n - 1, j))][Math.max(0, Math.min(n - 1, i))] * RELIEF;
+    const n = d.h.length, S = d.s, p = new Float32Array(n * n * 3), c = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), ix = [], H = d.h.map(r => cum(r)), land = new THREE.Color(PAL[this.style].land), sea = new THREE.Color('#b4d2e8');
+    const X0 = this.x0 * W, X1 = (this.x0 + this.nx) * W, Z0 = this.y0 * W, Z1 = (this.y0 + this.ny) * W;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = d.x + i * S, z = d.z + j * S, y = at(i, j), o = (j * n + i) * 3, wet = H[j][i] === 0; p[o] = x; p[o + 1] = x > X0 && x < X1 && z > Z0 && z < Z1 ? y - 260 : wet ? -3 : y; p[o + 2] = z;
-      nw.set(at(i - 1, j) - at(i + 1, j), 2 * S, at(i, j - 1) - at(i, j + 1)).multiply(t0.set(2.2, 1, 2.2)).normalize(); const k = Math.max(.8, Math.min(1.14, 1 + (nw.dot(L) - .638) * .4)) * (1 - (1 - nw.y) * .2); t.copy(wet ? sea : land); if (!wet) t.multiplyScalar(k); c[o] = t.r; c[o + 1] = t.g; c[o + 2] = t.b;
+      const x = d.x + i * S, z = d.z + j * S, k = j * n + i, o = k * 3, wet = H[j][i] === 0, y = wet ? -3 : H[j][i] * RELIEF, inn = Math.min(x - X0, X1 - x, z - Z0, Z1 - z), t = wet ? sea : land;
+      p[o] = x; p[o + 1] = inn > 0 ? y - Math.min(300, 45 + inn * .3) : y; p[o + 2] = z; c[o] = t.r; c[o + 1] = t.g; c[o + 2] = t.b; uv[k * 2] = i / (n - 1); uv[k * 2 + 1] = 1 - j / (n - 1);
     }
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);\n#include <opaque_fragment>'); }; const o = this.far = new THREE.Mesh(g, m); o.frustumCulled = false; this.scene.add(o);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
+    const nm = new THREE.TextureLoader().load('data/lejos.jpg'); nm.anisotropy = 8;
+    // shaded with the same recipe as the detailed ground, from a finer normal map
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: nm, normalMapType: THREE.ObjectSpaceNormalMap }); m.onBeforeCompile = s => {
+      s.vertexShader = 'varying float vY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvY=position.y;');
+      s.fragmentShader = 'varying float vY;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz*2.-1.);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638;diffuseColor.rgb*=clamp(1.+sh*.3,.82,1.14)*(1.-(1.-nw.y)*.2);diffuseColor.rgb*=mix(vec3(.94,.96,.99),vec3(1.09,1.075,1.05),smoothstep(30.,820.,vY));}`)
+        .replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.2,.38);\n#include <opaque_fragment>'); };
+    const o = this.far = new THREE.Mesh(g, m); o.frustumCulled = false; this.scene.add(o); const l = new THREE.Color(PAL[this.style].land); this.U.edge = { value: new THREE.Vector4(X0, Z0, X1, Z1) }; this.U.land = { value: l };
   }
   // 1 inside the navigable zone, near 0 outside it
   zone(x, z) {
@@ -218,12 +224,12 @@ export class World {
     const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
     this.lens(mt, s => {
       s.vertexShader = 'attribute float zo;varying float vZo;varying vec3 vNw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZo=zo;vNw=normal;');
-      s.fragmentShader = `uniform vec3 fm;uniform sampler2D hi;uniform vec4 hiR;varying float vZo;varying vec3 vNw;
+      s.fragmentShader = `uniform vec4 edge;uniform vec3 land;uniform vec3 fm;uniform sampler2D hi;uniform vec4 hiR;varying float vZo;varying vec3 vNw;
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
 ` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 if(hiR.w>.5){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=smoothstep(0.,.07,min(he.x,he.y));if(hm>0.)sampledDiffuseColor=mix(sampledDiffuseColor,texture2D(hi,vec2(hq.x,1.-hq.y)),hm);}
-float wat=smoothstep(.985,.9,sampledDiffuseColor.a);diffuseColor.rgb=sampledDiffuseColor.rgb;
+float wat=smoothstep(.985,.9,sampledDiffuseColor.a);{vec2 e0=min(vWp.xz-edge.xy,edge.zw-vWp.xz);float ed=1.-smoothstep(0.,2600.,min(e0.x,e0.y));sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,land,ed);wat*=1.-ed;}diffuseColor.rgb=sampledDiffuseColor.rgb;
 float fd=clamp(1.-vViewPosition.z/520.,0.,1.);
 {vec3 nw=normalize(vNw);float sh=dot(nw,normalize(vec3(-.62,.62,.42)))-.638,hi2=smoothstep(30.,820.,vWp.y),k=.3;
 diffuseColor.rgb*=clamp(1.+sh*k,.82,1.14);diffuseColor.rgb*=1.-(1.-nw.y)*.2;
