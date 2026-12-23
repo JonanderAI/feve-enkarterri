@@ -9,7 +9,7 @@ const homes = B => B.map(b => { const n = b[2] * 2, o = new Float32Array(n + 2);
 const load = u => fetch(u).then(r => r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(u)));
 async function tile(t) {
   if (kept.has(t.k)) return kept.get(t.k); const [j, b] = t.none ? [{}, []] : (await Promise.all([load(t.u), load(t.e)])).map((v, i) => v || (i ? [] : {}));
-  const o = { c: [open(j.r, 5), open(j.p, 5), [...open(t.w, 0), ...open(j.o, 5)], homes(b), open(j.a, 5), open(j.d, 5), open(j.g, 5)], m: j.m || [], z: j.z || [], l: j.l || [] }; kept.set(t.k, o); if (kept.size > 24) kept.delete(kept.keys().next().value); return o;
+  const o = { c: [open(j.r, 5), open(j.p, 5), [...open(t.w, 0), ...open(j.o, 5)], homes(Array.isArray(b) ? b : [...(b.b || []), ...(b.c || [])]), open(j.a, 5), open(j.d, 5), open(j.g, 5)], m: j.m || [], z: j.z || [], l: j.l || [], b: j.b || [] }; kept.set(t.k, o); if (kept.size > 24) kept.delete(kept.keys().next().value); return o;
 }
 // distances of a few kinds of outline, one per colour
 function field(q, T, N, kinds, reach) {
@@ -40,7 +40,7 @@ function field(q, T, N, kinds, reach) {
 export async function paint(q) {
   const T = await Promise.all(q.tiles.map(tile)), out = field(q, T, q.N, [0, 1, 2], [REACH, REACH, REACH]), two = field(q, T, q.N / 2, [3, 4, 5, 6], [6, 3, 3, 3]);
   for (let p = 3; p < out.length; p += 4) out[p] = 255;
-  return { px: out, px2: two, marks: q.tiles.map((t, i) => [t.x, t.z, T[i].m, T[i].z, T[i].l]) };
+  return { px: out, px2: two, marks: q.tiles.map((t, i) => [t.x, t.z, T[i].m, T[i].z, T[i].l, T[i].b]) };
 }
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = async ({ data: q }) => {
   try { const o = await paint(q); self.postMessage(o, [o.px.buffer, o.px2.buffer]); } catch (e) { self.postMessage({ error: String(e) }); }

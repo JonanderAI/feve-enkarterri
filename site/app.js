@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { gestures } from './gestos.js';
+import { Tunnel } from './tunel.js';
 import { makeBus, setBusDoors, setBusEnv } from './buses.js';
 import { T as _t, LOC, lang, setLang, place as inLang, translatePage } from './idioma.js';
 import { startLoader } from './loader.js';
@@ -688,11 +689,12 @@ if (FEED) { $('how').textContent = _t('La hora es siempre la actual. Trenes y bu
 
 // ---------- loop
 // excavation that follows the chosen train through a tunnel, or shows an underground station
-let digR = 0, digT = null, digD = 0; const digP = new THREE.Vector4();
+let digR = 0, digT = null, digD = 0; const digP = new THREE.Vector4(), tunnel = new Tunnel(scene); let tunO = null; scene.traverse(q => { if (q.isLight) q.layers.enable(1); });
 function dig(dt) {
   const o = live.get(sel); let r = 0;
-  if (mode !== 'free' && mode !== 'cab') { if (o?.on && !o.far && o.tun && world.h(o.pos.x, o.pos.z) > o.pos.y + 3) { digP.set(o.pos.x, o.pos.z, o.pos.y, o.yaw); digT = tracks[o.t.l]; digD = o.w.d; r = 21 * o.scale; } }
-  else if (mode === 'free' && !tween && dist0() < 1000) { let q = null, b = 190; for (const s of stations) if (UNDER.has(s.s)) { const e = Math.hypot(s.p.x - ctl.target.x, s.p.z - ctl.target.z); if (e < b) { b = e; q = s; } } if (q) { digP.set(q.p.x, q.p.z, q.p.y, q.yaw); digT = tracks[q.l]; digD = q.d; r = 32; } }
+  // a train or a bus on its way under the hill is seen through it; an underground station is dug out
+  { const T = o?.on && tracks[o.t.l], L = T && o.g.userData.len + 14, in_ = T && mode !== 'free' && mode !== 'cab' && !o.far && [-L, 0, L].some(e => T.kind(o.w.d + e) === 1) && world.h(o.pos.x, o.pos.z) > o.pos.y - 1; if (in_) tunO = o; tunnel.tick(dt, in_ ? o : null, T, o?.t.bus ? 0x3f7d22 : o?.t.l === 'B' ? 0x7c1f63 : 0x27509b, stations.filter(s => UNDER.has(s.s) && s.l === o?.t.l).map(s => s.d)); }
+  if (mode === 'free' && !tween && dist0() < 1000) { let q = null, b = 190; for (const s of stations) if (UNDER.has(s.s)) { const e = Math.hypot(s.p.x - ctl.target.x, s.p.z - ctl.target.z); if (e < b) { b = e; q = s; } } if (q) { digP.set(q.p.x, q.p.z, q.p.y, q.yaw); digT = tracks[q.l]; digD = q.d; r = 32; } }
   digR += (r - digR) * (1 - Math.exp(-dt * 3.2)); if (!r && digR < 1.5) digR = 0; world.dig(digP.x, digP.y, digP.z, digR, digP.w);
   if (digR > 1 && digT) [-1, 1].forEach((e, i) => { const m = world.mouths[i], d = digD + e * digR * 1.3 * (i ? 1.05 : 1); digT.at(d, m.position); digT.at(d + e * 3, A); m.rotation.y = Math.atan2(A.x - m.position.x, A.z - m.position.z); }); rails.glow.visible = digR > 1;
 }
@@ -732,7 +734,7 @@ function frame(t) {
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
   world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9);
   if (odd % ((idle ? 4 : 2) * (dist > 2600 ? 3 : 1)) === 0) renderer.shadowMap.needsUpdate = true;
-  cam.updateMatrixWorld(); renderer.render(scene, cam); pins();
+  cam.updateMatrixWorld(); renderer.render(scene, cam); if (tunnel.a) tunnel.render(renderer, scene, cam, tunO?.g); pins();
   if (t - tu > 1000) {
     tu = t; tick++; const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
     { const q = !sel && !still && mode === 'free' && !tween && spot(me), off = q && (Math.hypot(q.p.x - ctl.target.x, q.p.z - ctl.target.z) > 420 || dist0() > 2600); $('home').classList.toggle('on', !!off); if (off && $('home').lastChild.textContent !== townName(me)) $('home').lastChild.textContent = townName(me); }
