@@ -6,7 +6,7 @@ export function setLang(l) { try { localStorage.setItem('feve-idioma', l); } cat
 
 const EU = {
   // loading
-  'Cargando horarios': 'Ordutegiak kargatzen', 'Tendiendo la vía': 'Trenbidea jartzen', 'Levantando montes': 'Mendiak altxatzen', 'Trazando carreteras': 'Errepideak marrazten', 'Construyendo pueblos': 'Herriak eraikitzen', 'Sacando los buses': 'Autobusak ateratzen', 'Salimos': 'Bagoaz',
+  'Cargando': 'Kargatzen', 'Actualizado hace {0} s': 'Duela {0} s eguneratua', 'Actualizado hace {0} min': 'Duela {0} min eguneratua', 'Ubicación estimada': 'Kokapen estimatua',
   'No se han podido cargar los datos. Recarga la página.': 'Ezin izan dira datuak kargatu. Kargatu berriro orria.', 'Este navegador no tiene activado WebGL, necesario para el mapa 3D.': 'Nabigatzaile honek ez du WebGL aktibatuta, eta beharrezkoa da 3D maparako.',
   // tabs and header
   'Próximos': 'Hurrengoak', 'Viaje': 'Bidaia', 'En ruta': 'Bidean', 'Horario': 'Ordutegia', 'Ajustes': 'Ezarpenak', 'En directo': 'Zuzenean', 'Hace 2 min': 'Duela 2 min', 'Según horario': 'Ordutegiaren arabera',
