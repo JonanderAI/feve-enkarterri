@@ -2,7 +2,7 @@
 
 # Transporte Enkarterri
 
-**Los trenes de FEVE y los Bizkaibus de Enkarterri, en directo y en 3D.**
+**Horarios de FEVE y Bizkaibus en Enkarterri, en directo y en 3D.**
 
 ### [Abrir la web](https://jonanderai.github.io/feve-enkarterri/)
 
@@ -29,6 +29,14 @@ Hacía falta una aplicación clara para ver de un vistazo el transporte de nuest
 - **En castellano y en euskera.** Según el idioma del móvil, y se puede cambiar.
 
 <div align="center"><img src="docs/movil.png" alt="Cuatro pantallas en el móvil: próximas salidas, un tren, un bus y el horario por horas"></div>
+
+## Horarios por pueblo y línea
+
+Todos, en lista y al día: **[horarios de FEVE y Bizkaibus en Enkarterri](https://jonanderai.github.io/feve-enkarterri/horarios/)**.
+
+- **Trenes de FEVE:** [Bilbao – Balmaseda](https://jonanderai.github.io/feve-enkarterri/horarios/feve-bilbao-balmaseda/) y [Bilbao – Karrantza – Santander](https://jonanderai.github.io/feve-enkarterri/horarios/feve-bilbao-karrantza-santander/).
+- **Bizkaibus:** [A0651 Bilbao – Balmaseda](https://jonanderai.github.io/feve-enkarterri/horarios/bizkaibus-a0651/), [A3341 Bilbao – Respaldiza](https://jonanderai.github.io/feve-enkarterri/horarios/bizkaibus-a3341/), [A3342 Bilbao – Artziniega](https://jonanderai.github.io/feve-enkarterri/horarios/bizkaibus-a3342/) y [A3343 Bilbao – Gordexola](https://jonanderai.github.io/feve-enkarterri/horarios/bizkaibus-a3343/).
+- **Pueblos:** [Sodupe](https://jonanderai.github.io/feve-enkarterri/horarios/sodupe/), [Güeñes](https://jonanderai.github.io/feve-enkarterri/horarios/guenes/), [Zalla](https://jonanderai.github.io/feve-enkarterri/horarios/zalla/), [Balmaseda](https://jonanderai.github.io/feve-enkarterri/horarios/balmaseda/), [Gordexola](https://jonanderai.github.io/feve-enkarterri/horarios/gordexola/), [Sopuerta](https://jonanderai.github.io/feve-enkarterri/horarios/sopuerta/), [Artzentales](https://jonanderai.github.io/feve-enkarterri/horarios/artzentales/) y [Karrantza](https://jonanderai.github.io/feve-enkarterri/horarios/karrantza/).
 
 ## Los vehículos
 
