@@ -87,7 +87,7 @@ const cam = new THREE.PerspectiveCamera(42, 1, 1, 200000);
 const sun = new THREE.DirectionalLight(0xffe2ba, 3), hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a9078, 1.5);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6; scene.add(sun, sun.target, hemi);
 for (const T of [data.via.B.p, data.via.S.p, ...data.via.x]) for (const p of T) p[2] *= RELIEF;
-await breathe(); const world = new World(scene, data); world.renderer = renderer; canvas.addEventListener('webglcontextrestored', () => world.repaint()); world.makeFar(data.lejos); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
+await breathe(); const world = new World(scene, data); world.renderer = renderer; world.camera = cam; canvas.addEventListener('webglcontextrestored', () => world.repaint()); world.makeFar(data.lejos); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
 const TB = new Track(data.via.B.p, data.via.B.s, data.via.B.len), TS = new Track(data.via.S.p, data.via.S.s, data.via.S.len), tracks = { B: TB, S: TS };
 let split = 0; while (Math.hypot(TB.p[split][0] - TS.p[split][0], TB.p[split][1] - TS.p[split][1]) < 8) split++;
 world.lines = [TB.p, TS.p];

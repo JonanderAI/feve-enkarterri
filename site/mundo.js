@@ -11,6 +11,7 @@ const PAL = {
 const roadInk = (P, k) => k > 4 ? P.big : k === 4 ? P.main : P.road, edgeInk = (P, k) => k > 3 ? P.gold : P.casing;
 // one canvas of each size does for all the tiles: phones allow a page little canvas memory, and once it is gone they come out blank.
 // What is painted goes to the graphics card at once, before the next one is drawn over it
+const TREES = new THREE.Vector2(...(matchMedia('(max-width: 820px), (pointer: coarse)').matches ? [1300, 2500] : [1900, 3400]));
 const sheets = {}; function sheet(n, read) { const k = n + (read ? 'r' : ''), c = (sheets[k] ||= [])[0] || document.createElement('canvas'); if (!sheets[k][0]) { c.width = c.height = n; sheets[k] = [c, c.getContext('2d', read ? { willReadFrequently: true } : undefined)]; } const g = sheets[k][1]; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.lineCap = 'butt'; g.lineJoin = 'miter'; g.setLineDash([]); g.clearRect(0, 0, n, n); return sheets[k]; }
 const mobile = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
 const Q = mobile ? { near: 1024, mid: 512, nearR: 1900, midR: 5200, bldR: 3300 }
@@ -128,15 +129,15 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     const u = Math.max(0, Math.min((x - i * W) / 8, 255.999)), v = Math.max(0, Math.min((z - j * W) / 8, 255.999)), a = u | 0, b = v | 0, p = u - a, q = v - b, o = b * 257 + a; return (m[o] * (1 - p) + m[o + 1] * p) * (1 - q) + (m[o + 257] * (1 - p) + m[o + 258] * p) * q;
   }
   liftGrid(i, j, k) {
-    const L = this.grade?.[k] || [], rs = [], river = (this.map[k]?.w || []).length; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of this.map[(i + a) + ',' + (j + b)]?.r || []) if (q[0]) { if (!a && !b) { rs.push([q, 0, 0]); continue; } for (let n = 1; n < q.length; n += 2) { const x = q[n] + a * W, z = q[n + 1] + b * W; if (x > -170 && z > -170 && x < W + 170 && z < W + 170) { rs.push([q, a * W, b * W]); break; } } } if (!L.length && !rs.length && !river) return false; const o = new Float32Array(257 * 257), w = new Float32Array(257 * 257), ox = i * W, oz = j * W;
+    const L = this.grade?.[k] || [], rs = [], river = (this.map[k]?.w || []).length; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const mm = this.map[(i + a) + ',' + (j + b)]; (mm?.r || []).forEach((q, qi) => { if (!q[0]) return; const yy = mm.y?.[qi]; if (!a && !b) { rs.push([q, 0, 0, yy]); return; } for (let n = 1; n < q.length; n += 2) { const x = q[n] + a * W, z = q[n + 1] + b * W; if (x > -170 && z > -170 && x < W + 170 && z < W + 170) { rs.push([q, a * W, b * W, yy]); break; } } }); } if (!L.length && !rs.length && !river) return false; const o = new Float32Array(257 * 257), w = new Float32Array(257 * 257), ox = i * W, oz = j * W;
     for (const [x, z, y] of L) { const u = (x - ox) / 8, v = (z - oz) / 8; for (let b = Math.max(0, Math.ceil(v - 3.2)); b <= Math.min(256, v + 3.2); b++) for (let a = Math.max(0, Math.ceil(u - 3.2)); a <= Math.min(256, u + 3.2); a++) { const d = Math.hypot(a - u, b - v) * 8, t = Math.min(1, Math.max(0, (26 - d) / 15)), f = t * t * (3 - 2 * t) + (d < 11 ? (11 - d) * .01 : 0), n = b * 257 + a; const g = (y - .62 - this.h0(ox + a * 8, oz + b * 8)) * Math.min(1, f); if (d < 13 && w[n] >= .8 ? g < o[n] : f > w[n]) { w[n] = Math.max(w[n], f); o[n] = g; } } }
     // roads lie level from side to side and agree with the ones beside them; the ground around eases into them.
     // Worked out on a wider grid, so that neighbouring tiles meet
-    const E = 16, N = 257 + E * 2, near = new Float32Array(N * N).fill(99), px = new Float32Array(N * N), pz = new Float32Array(N * N), lo = -E * 8, hi = W + E * 8;
-    for (const [q, X0, Z0] of rs) { const hw = RW[q[0]] / 2, r = hw + 34; for (let i = 3; i < q.length; i += 2) { const ax = q[i - 2] + X0, az = q[i - 1] + Z0, bx = q[i] + X0, bz = q[i + 1] + Z0, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, x0 = Math.max(0, Math.ceil((Math.min(ax, bx) - r - lo) / 8)), x1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - lo) / 8)), z0 = Math.max(0, Math.ceil((Math.min(az, bz) - r - lo) / 8)), z1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - lo) / 8));
-      for (let b = z0; b <= z1; b++) for (let a = x0; a <= x1; a++) { const gx = lo + a * 8, gz = lo + b * 8, t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / l2)), X = ax + dx * t, Z = az + dz * t, d = Math.hypot(gx - X, gz - Z) - hw, n = b * N + a; if (d < near[n]) { near[n] = d; px[n] = X; pz[n] = Z; } } } }
-    const M = []; let H = new Float32Array(N * N).fill(NaN), H2 = H.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 11) { M.push(n); H[n] = this.h0(ox + px[n], oz + pz[n]); } }
-    for (let k = 0; k < 26; k++) { for (const n of M) { let v = H[n] * 2, c = 2; for (const e of [1, -1, N, -N]) { const u = H[n + e]; if (u === u) { v += u; c++; } } H2[n] = v / c; } [H, H2] = [H2, H]; }
+    const E = 16, N = 257 + E * 2, near = new Float32Array(N * N).fill(99), py = new Float32Array(N * N).fill(NaN), px = new Float32Array(N * N), pz = new Float32Array(N * N), lo = -E * 8, hi = W + E * 8;
+    for (const [q, X0, Z0, yy] of rs) { const hw = RW[q[0]] / 2, r = hw + 34; let ya = 0, yb = yy ? yy[0] : NaN; for (let i = 3; i < q.length; i += 2) { ya = yb; yb = yy ? ya + yy[(i - 1) / 2] : NaN; const ax = q[i - 2] + X0, az = q[i - 1] + Z0, bx = q[i] + X0, bz = q[i + 1] + Z0, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, x0 = Math.max(0, Math.ceil((Math.min(ax, bx) - r - lo) / 8)), x1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - lo) / 8)), z0 = Math.max(0, Math.ceil((Math.min(az, bz) - r - lo) / 8)), z1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - lo) / 8));
+      for (let b = z0; b <= z1; b++) for (let a = x0; a <= x1; a++) { const gx = lo + a * 8, gz = lo + b * 8, t = Math.max(0, Math.min(1, ((gx - ax) * dx + (gz - az) * dz) / l2)), X = ax + dx * t, Z = az + dz * t, d = Math.hypot(gx - X, gz - Z) - hw, n = b * N + a; if (d < near[n]) { near[n] = d; px[n] = X; pz[n] = Z; py[n] = (ya + (yb - ya) * t) / 10; } } } }
+    const M = []; let H = new Float32Array(N * N).fill(NaN), H2 = H.slice(); for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 11) { M.push(n); const y = py[n]; H[n] = y === y ? y : this.h0(ox + px[n], oz + pz[n]); } }
+    for (let k = 0; k < 5; k++) { for (const n of M) { let v = H[n] * 2, c = 2; for (const e of [1, -1, N, -N]) { const u = H[n + e]; if (u === u) { v += u; c++; } } H2[n] = v / c; } [H, H2] = [H2, H]; }
     const at = n => { const u = (px[n] - lo) / 8, v = (pz[n] - lo) / 8, a = Math.min(N - 2, u | 0), b = Math.min(N - 2, v | 0), p = u - a, q = v - b, i = b * N + a; let s = 0, c = 0; for (const [e, f] of [[i, (1 - p) * (1 - q)], [i + 1, p * (1 - q)], [i + N, (1 - p) * q], [i + N + 1, p * q]]) if (H[e] === H[e]) { s += H[e] * f; c += f; } return c > .05 ? s / c : this.h0(ox + px[n], oz + pz[n]); };
     let G = new Float32Array(N * N), G2; for (let b = 0; b < N; b++) for (let a = 0; a < N; a++) { const n = b * N + a; if (near[n] >= 34) continue; const t = Math.min(1, (34 - near[n]) / 23), y = H[n] === H[n] ? H[n] : at(n); G[n] = t * t * (3 - 2 * t) * (y - this.h0(ox + lo + a * 8, oz + lo + b * 8)); }
     { const Q = []; for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (near[n] < 60 && H[n] !== H[n]) Q.push(n); } G2 = G.slice(); for (let k = 0; k < 8; k++) { for (const n of Q) G2[n] = G[n] * .4 + (G[n - 1] + G[n + 1] + G[n - N] + G[n + N]) * .15; [G, G2] = [G2, G]; } }
@@ -152,7 +153,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
         // each cell first drops to the lowest ground around, then the course is evened out
         for (let k = 0; k < 3; k++) { for (const n of C) { let v = V[n]; for (const e of [1, -1, N, -N]) if (V[n + e] < v) v = V[n + e]; V2[n] = v; } [V, V2] = [V2, V]; } for (let k = 0; k < 36; k++) { for (const n of C) { let v = V[n], c = 1; for (const e of [1, -1, N, -N]) if (V[n + e] === V[n + e]) { v += V[n + e]; c++; } V2[n] = v / c; } [V, V2] = [V2, V]; }
         const D = new Float32Array(N * N), on = new Uint8Array(N * N); for (const n of C) { D[n] = V[n] - this.h0(ox + lo + n % N * 8, oz + lo + (n / N | 0) * 8); on[n] = 1; }
-        for (let k = 2; k < 6; k++) { const add = []; for (let b = 1; b < N - 1; b++) for (let a = 1; a < N - 1; a++) { const n = b * N + a; if (on[n] || H[n] === H[n]) continue; let v = 0, c = 0; for (const e of [1, -1, N, -N]) if (on[n + e] === k - 1) { v += D[n + e]; c++; } if (c) add.push([n, v / c * .68]); } for (const [n, v] of add) { D[n] = v; on[n] = k; } }
+        for (let k = 2, front = C; k < 6; k++) { const add = [], next = []; for (const f of front) for (const e of [1, -1, N, -N]) { const n = f + e, a = n % N, b = n / N | 0; if (on[n] || H[n] === H[n] || a < 1 || b < 1 || a > N - 2 || b > N - 2) continue; on[n] = 99; next.push(n); } for (const n of next) { let v = 0, c = 0; for (const e of [1, -1, N, -N]) if (on[n + e] === k - 1) { v += D[n + e]; c++; } add.push(v / c * .68); } next.forEach((n, i) => { D[n] = add[i]; on[n] = k; }); front = next; }
         { let S = D.slice(); const L = []; for (let n = N; n < N * N - N; n++) if (on[n]) L.push(n); for (let k = 0; k < 5; k++) { for (const n of L) { let v = D[n] * 2, c = 2; for (const e of [1, -1, N, -N]) if (on[n + e]) { v += D[n + e]; c++; } S[n] = v / c; } for (const n of L) D[n] = S[n]; } }
         for (let b = 0; b < 257; b++) for (let a = 0; a < 257; a++) { const q = (b + E) * N + a + E, n = b * 257 + a; if (on[q] && w[n] < 1) o[n] += (1 - w[n]) * (on[q] === 1 ? D[q] - G[q] : D[q] - G[q] * .5); }
       } }
@@ -237,12 +238,26 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
       const t2 = this.sdT2 ||= Object.assign(new THREE.DataTexture(null, N / 2, N / 2), { generateMipmaps: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); t2.image = { data: o.px2, width: N / 2, height: N / 2 }; t2.needsUpdate = true; this.U.sd2.value = t2;
       if (!this.hc) { this.hc = document.createElement('canvas'); this.hc.width = this.hc.height = 512; const h = this.U.hi.value = new THREE.CanvasTexture(this.hc); h.colorSpace = THREE.SRGBColorSpace; h.flipY = false; }
       const g = this.hc.getContext('2d'), k = 512 / S; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = PAL[this.style].land; g.fillRect(0, 0, 512, 512); for (const t of T) { g.save(); g.setTransform(k, 0, 0, k, (t.x * W - x0) * k, (t.y * W - z0) * k); g.beginPath(); g.rect(0, 0, W, W); g.clip(); this.draw(g, t, 512, true); g.restore(); }
-      this.U.hi.value.needsUpdate = true; this.U.sd.value = t; this.U.hiR.value.set(x0, z0, S, 1); this.marks = marks.map(([a, b, m, z, l, y]) => [a + x0, b + z0, m, z, l, y]); this.sdOk = true; this.sdV = (this.sdV || 0) + 1;
+      this.U.hi.value.needsUpdate = true; this.U.sd.value = t; this.U.hiR.value.set(x0, z0, S, 1); this.marks = marks.map(([a, b, m, z, l, y, u]) => [a + x0, b + z0, m, z, l, y, u]); this.sdOk = true; this.sdV = (this.sdV || 0) + 1;
     } catch { await new Promise(r => setTimeout(r, 4000)); }
     this.sdBusy = false;
   }
   // height of the close-up mesh: exact at its 4 m corners, flat in between, as it is drawn
-  corner(i, j) { const a = i >> 9, b = j >> 9, C = (this.cor ||= {})[a + ',' + b] ||= new Float32Array(262144).fill(NaN), k = (j & 511) * 512 + (i & 511), v = C[k]; return v === v ? v : C[k] = this.h(i * 4, j * 4); }
+  // the axes of the streets with their own height, by cells of 32 m
+  street(x, z, R, out) {
+    const A = this.ax ||= new Map(), S = this.axT ||= new Set(); for (const X of [x - R, x + R]) for (const Z of [z - R, z + R]) { const i = Math.floor(X / W), j = Math.floor(Z / W), k = i + ',' + j; if (S.has(k)) continue; S.add(k); const m = this.map[k]; if (!m?.y) continue; const ox = i * W, oz = j * W;
+      m.r.forEach((q, n) => { if (!m.y[n]) return; const hw = RW[q[0]] / 2; let y = m.y[n][0]; for (let a = 3, b = 1; a + 1 < q.length; a += 2, b++) { const y1 = y + m.y[n][b], s = [q[a - 2] + ox, q[a - 1] + oz, y / 10, q[a] + ox, q[a + 1] + oz, y1 / 10, hw]; y = y1; for (let u = Math.floor(Math.min(s[0], s[3]) / 32); u <= Math.floor(Math.max(s[0], s[3]) / 32); u++) for (let v = Math.floor(Math.min(s[1], s[4]) / 32); v <= Math.floor(Math.max(s[1], s[4]) / 32); v++) { const c = u * 100003 + v; let l = A.get(c); if (!l) A.set(c, l = []); l.push(s); } } }); }
+    // the height there, each street counting for more the nearer it is; [height, metres past its kerb]
+    let sw = 0, sy = 0, near = 99; const seen = this.axS ||= []; seen.length = 0; for (let u = Math.floor((x - R) / 32); u <= Math.floor((x + R) / 32); u++) for (let v = Math.floor((z - R) / 32); v <= Math.floor((z + R) / 32); v++) { const l = A.get(u * 100003 + v); if (l) for (const s of l) { const dx = s[3] - s[0], dz = s[4] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1))), X = s[0] + dx * t - x, Z = s[1] + dz * t - z, d2 = X * X + Z * Z; if (d2 > (R + s[6]) ** 2) continue; const d = Math.max(0, Math.sqrt(d2) - s[6]); if (d > R) continue; const w = 1 / ((d + .5) ** 3 * (1 + d2 * .02)); sw += w; sy += w * (s[2] + (s[5] - s[2]) * t); if (d < near) near = d; } }
+    out[0] = sw ? sy / sw : NaN; out[1] = near; return out;
+  }
+  // flat from kerb to kerb and a little beyond, then back to the hillside; the railway keeps its bed
+  settle(x, z, h) {
+    const o = this.street(x, z, 13, this.st2 ||= [0, 0]); if (!(o[1] < 13)) return h; let t = Math.min(1, Math.max(0, (13 - o[1]) / 7.2)); if (t <= 0) return h; const c = Math.floor(x / 8) * 100003 + Math.floor(z / 8);
+    if (!this.rail8) { this.rail8 = new Map(); for (const k in this.grade) for (const q of this.grade[k]) { const c = Math.floor(q[0] / 8) * 100003 + Math.floor(q[1] / 8); let l = this.rail8.get(c); if (!l) this.rail8.set(c, l = []); l.push(q); } }
+    let d = 81; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of this.rail8.get(c + a * 100003 + b) || []) d = Math.min(d, (q[0] - x) ** 2 + (q[1] - z) ** 2); if (d < 72) t *= Math.max(0, Math.min(1, (Math.sqrt(d) - 3.6) / 3.2)); t = t * t * (3 - 2 * t); return h + (o[0] - h) * t;
+  }
+  corner(i, j) { const a = i >> 9, b = j >> 9, C = (this.cor ||= {})[a + ',' + b] ||= new Float32Array(262144).fill(NaN), k = (j & 511) * 512 + (i & 511), v = C[k]; return v === v ? v : C[k] = this.settle(i * 4, j * 4, this.h(i * 4, j * 4)); }
   hm(x, z) { const u = x / 4, v = z / 4, i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, b = this.corner(i + 1, j), c = this.corner(i, j + 1); if (p + q <= 1) { const a = this.corner(i, j); return a + (b - a) * p + (c - a) * q; } const d = this.corner(i + 1, j + 1); return d + (c - d) * (1 - p) + (b - d) * (1 - q); }
   // the ground around the point being watched, on a 4 m grid, with its roads as real shapes
   closeUp(x0, z0, S) {
@@ -262,14 +277,27 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
     for (const k in A) A[k].needsUpdate = true;
     { const v = new THREE.Vector3(); for (const o of this.patch.children) { const e = o.geometry, x = e.index.array, b = new THREE.Box3(); for (let i = 0; i < x.length; i += 3) b.expandByPoint(v.fromArray(p, x[i] * 3)); b.expandByScalar(D * 2); e.boundingSphere = b.getBoundingSphere(e.boundingSphere || new THREE.Sphere()); } }
     // the paint on the roads: centre lines, edge lines and zebras, as thin strips on that same mesh
-    const P = [], C = [], I = [], dash0 = new THREE.Color(PAL[this.style].dash), zeb = new THREE.Color('#b9c2ce'), pt = (x, z, c) => { P.push(x, this.hm(x, z) + .1, z); C.push(c.r, c.g, c.b); return P.length / 3 - 1; };
-    const white = new THREE.Color('#f7f9fb'); const bay = new THREE.Color('#aab5c4'); for (const [X, Z, M, B, E, Y] of this.marks || []) {
+    const P = [], C = [], I = [], dash0 = new THREE.Color(PAL[this.style].dash), zeb = new THREE.Color('#b9c2ce'), pt = (x, z, c, up = .1) => { P.push(x, this.hm(x, z) + up, z); C.push(c.r, c.g, c.b); return P.length / 3 - 1; };
+    const white = new THREE.Color('#f7f9fb'); const bay = new THREE.Color('#aab5c4'); for (const [X, Z, M, B, E, Y, U] of this.marks || []) { this.kerbs(U || [], X, Z, X0, Z0, S, pt, I);
       for (const [list, dash] of [[M, dash0], [E || [], white], [Y || [], bay]]) for (const q of list) { if (X + q[0] < X0 + 4 || X + q[0] > X0 + S - 18 || Z + q[1] < Z0 + 4 || Z + q[1] > Z0 + S - 18 || q.length > 8 && dash === white && (X + Math.max(...q.filter((_, i) => !(i & 1))) > X0 + S - 4 || Z + Math.max(...q.filter((_, i) => i & 1)) > Z0 + S - 4)) continue; let a = -1, b = -1; const n = q.length / 2; for (let i = 0; i < n; i++) { const h = Math.min(n - 1, i + 1), l = Math.max(0, i - 1), dx = q[h * 2] - q[l * 2], dz = q[h * 2 + 1] - q[l * 2 + 1], L = Math.hypot(dx, dz) || 1, sx = -dz / L * .14, sz = dx / L * .14, parts = i ? Math.max(1, Math.round(Math.hypot(q[i * 2] - q[i * 2 - 2], q[i * 2 + 1] - q[i * 2 - 1]) / 3)) : 1; for (let k = 1; k <= parts; k++) { const f = i ? k / parts : 1, x = i ? q[i * 2 - 2] + (q[i * 2] - q[i * 2 - 2]) * f : q[0], z = i ? q[i * 2 - 1] + (q[i * 2 + 1] - q[i * 2 - 1]) * f : q[1], c = pt(X + x - sx, Z + z - sz, dash), d = pt(X + x + sx, Z + z + sz, dash); if (a >= 0) I.push(a, b, c, b, d, c); a = c; b = d; } } }
       for (const [x, z, r, w] of B) { if (X + x < X0 + 8 || X + x > X0 + S - 8 || Z + z < Z0 + 8 || Z + z > Z0 + S - 8) continue; const dx = Math.sin(r), dz = Math.cos(r), N = Math.floor((w - .7) / 1.05); for (let i = 0; i < N; i++) { const s = (i - (N - 1) / 2) * 1.05, v = [[-1.4, -.26], [-1.4, .26], [1.4, -.26], [1.4, .26]].map(([l, t]) => pt(X + x - dz * (s + t) + dx * l, Z + z + dx * (s + t) + dz * l, zeb)); I.push(v[0], v[1], v[2], v[1], v[3], v[2]); } }
     }
     for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, e = I[i + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[e] - P[a]) < (P[b] - P[a]) * (P[e + 2] - P[a + 2])) [I[i + 1], I[i + 2]] = [I[i + 2], I[i + 1]]; }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('rc', new THREE.Float32BufferAttribute(C, 3)); G.setIndex(I); { const H = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { const a = Math.max(0, Math.min(n, Math.round((P[i] - X0) / D))), b = Math.max(0, Math.min(n, Math.round((P[i + 2] - Z0) / D))), k = (b * N + a) * 3; H[i] = q[k]; H[i + 1] = q[k + 1]; H[i + 2] = q[k + 2]; } G.setAttribute('normal', new THREE.BufferAttribute(H, 3)); G.setAttribute('zo', new THREE.BufferAttribute(new Float32Array(P.length / 3).fill(1), 1)); }
     this.ways.geometry.dispose(); this.ways.geometry = G; this.patch.visible = this.ways.visible = true;
+  }
+  // kerbs and pavements with their step; where there is no pavement, the clean edge of the road
+  kerbs(L, X, Z, X0, Z0, S, pt, I) {
+    const memo = this.km ||= new WeakMap(), K = this.kc ||= { lot: new THREE.Color('#e5e9ef'), road: new THREE.Color(PAL[this.style].road), face: new THREE.Color('#a9b5c5'), lip: new THREE.Color('#c0cad7'), walk: new THREE.Color('#d6dce5'), line: new THREE.Color('#a4b0c0'), back: new THREE.Color('#bcc6d3') };
+    for (const q of L) {
+      let m = memo.get(q); if (!m) { const n = (q.length - 1) / 3, o = new Float32Array(n * 5), lot = new Uint8Array(n); let x = 0, z = 0, a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < n; i++) { x += q[1 + i * 3]; z += q[2 + i * 3]; o[i * 5] = x / 5; o[i * 5 + 1] = z / 5; { const v = q[3 + i * 3]; o[i * 5 + 2] = (v & 63) / 10; lot[i] = v > 63; } a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } const shut = n > 3 && Math.hypot(o[0] - o[n * 5 - 5], o[1] - o[n * 5 - 4]) < .3; for (let i = 0; i < n; i++) { const u = i ? i - 1 : shut ? n - 2 : 0, v = i < n - 1 ? i + 1 : shut ? 1 : i, dx = o[v * 5] - o[u * 5], dz = o[v * 5 + 1] - o[u * 5 + 1], l = Math.hypot(dx, dz) || 1; o[i * 5 + 3] = -dz / l * q[0]; o[i * 5 + 4] = dx / l * q[0]; } memo.set(q, m = { o, n, lot, box: [a / 5, b / 5, c / 5, d / 5] }); }
+      const { o, n, lot, box } = m; if (X + box[2] < X0 || X + box[0] > X0 + S || Z + box[3] < Z0 || Z + box[1] > Z0 + S) continue; let was = null;
+      for (let i = 0; i < n; i++) {
+        const x = X + o[i * 5], z = Z + o[i * 5 + 1], w = o[i * 5 + 2], a = o[i * 5 + 3], b = o[i * 5 + 4]; if (x < X0 + 9 || z < Z0 + 9 || x > X0 + S - 9 || z > Z0 + S - 9) { was = null; continue; }
+        const at = (d, c, up) => pt(x + a * d, z + b * d, c, up), walk = w > .3, next = o[i * 5 + 7], prev = i ? o[i * 5 - 3] : w, side = walk || i < n - 1 && next > .3 || prev > .3, in_ = lot[i] ? K.lot : K.road, r = [at(-.75, in_, .035), at(-.02, in_, .045)]; const H = side ? .17 : .05, e = Math.max(w, side ? .3 : 0); r.push(at(0, side ? K.face : K.line, .045), at(side ? .06 : .02, side ? K.face : K.line, H), at(.061, side ? K.lip : K.line, H), at(.28, side ? K.lip : K.line, H)); if (side) r.push(at(.281, K.walk, H), at(e, K.walk, H), at(e + .01, K.back, H), at(e + .16, K.back, -.05));
+        if (was) for (const [u, v] of side && was.side ? [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]] : [[0, 1], [2, 3], [4, 5]]) I.push(was.r[u], was.r[v], r[u], was.r[v], r[v], r[u]); was = { r, side };
+      }
+    }
   }
   draw(g, t, res, bare) {
     const s = res / W, m = this.map[t.k] || {}, r = rnd(t.x * 73 + t.y * 991), P = PAL[this.style];
@@ -292,7 +320,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
       }
     }
     poly(m.f, P.wood); if (bare) return;
-    if (P.plain) { poly(m.g, '#cfe0cf'); poly(m.d, '#bcd8c1'); poly(m.a, '#e9edf2'); }
+    if (P.plain) { poly(m.g, '#cfe0cf'); poly(m.d, '#bcd8c1'); poly(m.a, '#e9edf2'); if (m.u) { const u = m.u, fat = Math.max(0, .9 / s - 1.6); g.fillStyle = '#b4ccb3'; g.beginPath(); let x = 0, z = 0; for (let i = 0; i < u.length; i += 3) { x += u[i]; z += u[i + 1]; const q = 1.5 + u[i + 2] * .15 + fat; g.moveTo(x + q, z); g.arc(x, z, q, 0, 6.3); } g.globalAlpha = res < 400 ? .45 : .8; g.fill(); g.globalAlpha = 1; } }
     const trace = q => { const n = q.length; g.beginPath(); g.moveTo(q[1], q[2]); if (n < 6) { g.lineTo(q[3], q[4]); return; } for (let i = 3; i < n - 3; i += 2) g.quadraticCurveTo(q[i], q[i + 1], i + 4 >= n ? q[i + 2] : (q[i] + q[i + 2]) / 2, i + 4 >= n ? q[i + 3] : (q[i + 1] + q[i + 3]) / 2); }, len = q => { let l = 0; for (let i = 3; i < q.length; i += 2) l += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); return l; };
     const line = (q, w, col) => { if (q.length < 5) return; g.strokeStyle = col; g.lineWidth = w; trace(q); g.stroke(); };
     g.lineCap = g.lineJoin = 'round';
@@ -340,9 +368,9 @@ if(hiR.w>.0){vec2 hq=(vWp.xz-hiR.xy)/hiR.z,he=min(hq,1.-hq);float hm=smoothstep(
     vec2 wp=vWp.xz+go*H;float n1=ns(mat2(.8,.6,-.6,.8)*wp*.35+uT*.22)-.5,n2=ns(mat2(.6,-.8,.8,.6)*wp*.8-uT*.31)-.5;float fr=pow(1.-clamp(-vd.y+(n1+n2)*.16,0.,1.),2.6);
     wa=mix(wa,vec3(.88,.94,1.),fr*.72);wa+=vec3(.1)*(1.-smoothstep(.0,.55,d+n2*.5))*in1;
     c=mix(c,mix(bank,wa,in1),wt);wat0=wt*in1;}else wat0=0.;
-  c=mix(c,cKerb,smoothstep(-w,w,q.g+.14)*.8);c=mix(c,cWalk,smoothstep(-w,w,q.g));
-  float rd=smoothstep(-w,w,q.r),up=step(.0,q.g);c=mix(c,mix(cKerb,vec3(.93,.95,.97),up),smoothstep(-w,w,q.r+mix(.2,.24,up)));
-  if(rd>0.){float d=q.r,face=0.;if(up>.5){d=(texture2D(sd,hq+go*.3/hiR.z).r-.5)*6.;face=1.-smoothstep(-w,w,d);}
+  float fine_=clamp(.42/w-.25,0.,1.);c=mix(c,cKerb,smoothstep(-w,w,q.g+.14)*.8*mix(.25,1.,fine_));c=mix(c,cWalk,smoothstep(-w,w,q.g));
+  float rd=smoothstep(-w,w,q.r),up=smoothstep(-w,w,q.g);c=mix(c,mix(cKerb,vec3(.93,.95,.97),up),smoothstep(-w,w,q.r+mix(.2,.24,up))*mix(.3,1.,fine_));
+  if(rd>0.){float d=q.r,face=0.;if(up>.5){d=(texture2D(sd,hq+go*.3/hiR.z).r-.5)*6.;face=(1.-smoothstep(-w,w,d))*fine_*up;}
     vec3 r=mix(cRoad,cPark,smoothstep(-w,w,z.g)*.9)*(1.-.09*(1.-smoothstep(0.,1.1,d))*mix(.5,1.,up));c=mix(c,mix(r,cKerb*.9,face),rd);}
   {float a=clamp(1.+z.r/6.,0.,1.);c*=1.-.2*a*a*a*(1.-wt);}                       // the light that houses keep from the ground around them
   wat0*=1.-smoothstep(-w,w,q.r+.2);sampledDiffuseColor.rgb=mix(sampledDiffuseColor.rgb,c,hm);wat0=mix(smoothstep(.985,.9,sampledDiffuseColor.a),wat0,hm);}}`}
@@ -402,14 +430,17 @@ if(wat>.01)outgoingLight+=wat*pow(ns(mat2(.88,.47,-.47,.88)*vWp.xz*1.1+uT*.7)*ns
   }
   // round crowns on short trunks, as tall as the survey saw them
   trees(t, L) {
+    const grow = s => { s.uniforms.eye = this.eye ||= { value: new THREE.Vector3() }; s.uniforms.reach = { value: TREES }; s.vertexShader = 'uniform vec3 eye;uniform vec2 reach;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+{vec4 o=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);float k=1.-smoothstep(reach.x,reach.y,distance(o.xyz,eye)*(1.+.12*sin(o.x*1.7+o.z*2.3)));transformed*=vec3(mix(.55,1.,k),k,mix(.55,1.,k))*step(.004,k);}`); };
     if (!this.treeG) { const g = new THREE.IcosahedronGeometry(1, mobile ? 0 : 1), k = new THREE.CylinderGeometry(.09, .13, 1, 5, 1, true).toNonIndexed(), P = [], N = [], C = [], a = g.attributes.position, b = k.attributes.position, n = k.attributes.normal, u = new THREE.Vector3(), lo = new THREE.Color('#aec6ad'), hi = new THREE.Color('#d3e2cb'), w = new THREE.Color('#c3bcb2');
       for (let i = 0; i < a.count; i++) { u.fromBufferAttribute(a, i).normalize(); const s = 1 + .07 * Math.sin(u.x * 5 + 1) * Math.cos(u.z * 4 + u.y * 3), y = u.y < 0 ? u.y * .8 : u.y; P.push(u.x * s, 1.62 + y * s * 1.02, u.z * s); N.push(u.x, u.y, u.z); const f = (u.y + 1) / 2; C.push(lo.r + (hi.r - lo.r) * f, lo.g + (hi.g - lo.g) * f, lo.b + (hi.b - lo.b) * f); }
       for (let i = 0; i < b.count; i++) { P.push(b.getX(i) * 1.1, b.getY(i) + .42, b.getZ(i) * 1.1); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(w.r, w.g, w.b); }
       const o = this.treeG = new THREE.BufferGeometry(); for (const [k, v] of [['position', P], ['normal', N], ['color', C]]) o.setAttribute(k, new THREE.Float32BufferAttribute(v, 3));
-      this.mats.tree = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }); this.mats.tree.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.03,.45);\n#include <opaque_fragment>'); }; }
+      this.mats.tree = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }); this.mats.tree.onBeforeCompile = s => { grow(s); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*1.03,.45);\n#include <opaque_fragment>'); };
+      this.mats.treeShade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); this.mats.treeShade.onBeforeCompile = grow; }
     const n = L.length / 3, m = new THREE.InstancedMesh(this.treeG, this.mats.tree, n), X = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color(), r = rnd(t.x * 17 + t.y * 91 + 3); let x = 0, z = 0;
     for (let i = 0; i < n; i++) { x += L[i * 3]; z += L[i * 3 + 1]; const h = L[i * 3 + 2] * (.92 + r() * .16), w = 1.1 + h * .15 + r() * .5; p.set(x / 2, this.h(t.x * W + x / 2, t.y * W + z / 2) - .25, z / 2); s.set(w, h / 2.64, w); m.setMatrixAt(i, X.compose(p, q.setFromAxisAngle(Y, r() * 6.28), s)); const k = .93 + r() * .1; m.setColorAt(i, c.setRGB(k * (.98 + r() * .05), k, k * (.96 + r() * .05))); }
-    m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.tree = true; return m;
+    m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.tree = true; m.customDepthMaterial = this.mats.treeShade; return m;
   }
   // after the graphics card has forgotten everything, the ground is painted again
   repaint() { for (const t of this.tiles) { this.free(t.g); t.g = null; t.lvl = -1; } this.sdV = (this.sdV || 0) + 1; if (this.U.hi.value) this.U.hi.value.needsUpdate = true; }
@@ -432,7 +463,7 @@ if(wat>.01)outgoingLight+=wat*pow(ns(mat2(.88,.47,-.47,.88)*vWp.xz*1.1+uT*.7)*ns
       if (k === 'b') { t.b = this.buildings(t); if (t.b) { this.group.add(t.b); const t0 = performance.now(); for (const x of t.b.children) if (!x.userData.tree) x.onBeforeRender = (r, sc, c, g, m) => { const v = this.instant ? 1 : Math.min(1, (performance.now() - t0) / 900), u = m.userData.born; if (u && u.value !== v) { u.value = v; m.uniformsNeedUpdate = true; } }; } }
       n++; if (performance.now() - t0 > budget) break;
     }
-    const leaf = dist < (mobile ? 1900 : 2800); if (leaf !== this.leaf || jobs.length) { this.leaf = leaf; for (const t of this.tiles) if (t.b) for (const o of t.b.children) if (o.userData.tree) o.visible = leaf; }
+    if (this.camera) { const c = this.camera.position; (this.eye ||= { value: new THREE.Vector3() }).value.copy(c); for (const t of this.tiles) if (t.b) for (const o of t.b.children) if (o.userData.tree) o.visible = Math.hypot(Math.max(0, Math.abs(c.x - t.cx) - W / 2), Math.max(0, Math.abs(c.z - t.cz) - W / 2), c.y - o.boundingSphere.center.y) < TREES.y * 1.14; }
     return jobs.length - n;
   }
 }
@@ -536,7 +567,7 @@ async function decks(world, G) {
     await breathe(); let [w, k, t] = q; const abs = t === 3; if (abs) t = 1; const n = (q.length - 3) / 3, P = [], g = [], y = [], S = []; for (let i = 0; i < n; i++) { const x = q[3 + i * 3], z = q[4 + i * 3]; P.push([x, z]); g.push(world.h(x, z) + world.carve(x, z)); y.push((abs ? 0 : g[i]) + q[5 + i * 3] + .1); } if (!abs) smooth(y);
     // a tunnel stays below the hill even where a valley dips between its mouths; a deck never sinks into the ground
     // a short one with hardly any hill on top is just the road passing under the tracks
-    if (t === 2) { let l = 0, up = -1e9; for (let i = 0; i < n; i++) { if (i) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); up = Math.max(up, g[i]); } if (l < 80 && up - Math.max(g[0], g[n - 1]) < 7) { t = 0; for (let i = 0; i < n; i++) y[i] = g[i] + .1; } }
+    if (t === 2) { let l = 0, up = -1e9; for (let i = 0; i < n; i++) { if (i) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); up = Math.max(up, g[i]); } if (l < 80 && up - Math.max(g[0], g[n - 1]) < 7) { const m = P[n >> 1]; if (!world.via.c.some(c => { for (let i = 1; i < c.length; i += 2) if (Math.hypot(c[i] - m[0], c[i + 1] - m[1]) < 26) return true; })) continue; t = 0; for (let i = 0; i < n; i++) y[i] = g[i] + .1; } }          // under another street it is simply out of sight
     if (t === 2) { let d = 0; const D = P.map((p, i) => i ? d += Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0); for (let i = 0; i < n; i++) { const f = Math.min(1, Math.min(D[i], d - D[i]) / 45); if (f > .05) y[i] = Math.min(y[i], g[i] + 1 - 9 * f); } } else for (let r = 0; r < 2; r++) { for (let i = 0; i < n; i++) y[i] = Math.max(y[i], g[i] + .12); if (!r && !abs) smooth(y); }
     for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; S.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); }
     // a ramp barely above the ground stays clear of it from kerb to kerb
