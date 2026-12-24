@@ -175,7 +175,7 @@ function syncTrains(c) {
     if (!o) {
       if (t.bus) tracks[t.l] ||= roadTrack(busPat[t.p].sh);
       o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: t.bus ? makeBus(t.badge, t.dest) : makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
-      const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip'); o.tip.innerHTML = '<i class="dirc"><svg viewBox="0 0 24 24"><path/></svg><b class="num"></b></i><span class="txt"></span>'; p.append(o.tip); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => { const L = o.many > 1 && o.crew; if (!L) return select(id); const B = new THREE.Box3().setFromPoints(L.map(v => v.pos)), m = B.getCenter(new THREE.Vector3()); fly(m, clamp(B.getSize(new THREE.Vector3()).length() * 1.6, 500, dist0() * .4), 1, yawNow(), 1300); }; $('pins').append(p);
+      const p = o.pin = el('button', 'tr off'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip'); o.tip.innerHTML = '<i class="dirc"><svg viewBox="0 0 24 24"><path/></svg><b class="num"></b></i><span class="txt"></span>'; p.append(o.tip); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => { const L = o.many > 1 && o.crew; if (!L) return select(id); const B = new THREE.Box3().setFromPoints(L.map(v => v.pos)), m = B.getCenter(new THREE.Vector3()); fly(m, clamp(B.getSize(new THREE.Vector3()).length() * 1.6, 500, dist0() * .4), 1, yawNow(), 1300); }; $('pins').append(p);
     }
     if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : Math.min(rt.get(t.n) || 0, o.cut && o.cut.rep === o.rep ? o.cut.late : 1e3), e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late;
     // a late train does not sit out the whole stop of the timetable: past its hour it goes as soon as people are on
@@ -190,7 +190,7 @@ function syncTrains(c) {
 
 // ---------- pins
 const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)])].map((s, i) => {
-  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st'); const em = el('em', '', name(s)); b.append(em, el('i')); b.classList.toggle('two', !!towns.get(townOf[s])?.bus); b.onclick = () => { setMe(townOf[s]); show('here'); }; $('pins').append(b);
+  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st off'); const em = el('em', '', name(s)); b.append(em, el('i')); b.classList.toggle('two', !!towns.get(townOf[s])?.bus); b.onclick = () => { setMe(townOf[s]); show('here'); }; $('pins').append(b);
   const rank = { '05451': 0, '05467': 0, '05483': 0, '05497': 0, '05473': 1, '05457': 1, '05485': 1, '05471': 2, '05475': 2, '05487': 2, '05463': 2 }[s] ?? 3;
   const n = tracks[l].at(stopD[l][s] + 40); return { s, l, d: stopD[l][s], p: p.clone(), b, rank, yaw: Math.atan2(n.x - p.x, n.z - p.z) };
 }).sort((a, b) => a.rank - b.rank), byMe = () => [...stations].sort((a, b) => (b.s === me) - (a.s === me));
@@ -231,7 +231,7 @@ function pins() {
   const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
   for (const s of order) {
     const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
-    if (!s.b) { s.b = el('button', 'st bs'); s.b.append(el('em', '', name(s.s))); s.b.setAttribute('aria-label', name(s.s)); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); addStop(s, s.b, q, mineB ? 0 : pn.includes(s.s) ? 1 : 5, 10);
+    if (!s.b) { s.b = el('button', 'st bs off'); s.b.append(el('em', '', name(s.s))); s.b.setAttribute('aria-label', name(s.s)); s.b.onclick = () => { setMe(townOf[s.s]); show2(); }; $('pins').append(s.b); } s.b.classList.toggle('me', mineB); addStop(s, s.b, q, mineB ? 0 : pn.includes(s.s) ? 1 : 5, 10);
   }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
   const now = performance.now(), key = sel + mode + me + kinds + cars.length + marks.length; if (now - laidAt > 200 || key !== laidKey) { laidAt = now; laidKey = key; arrange(cars, marks, wide); }
@@ -300,6 +300,11 @@ function look(v) {                             // both | side | top | cab
   setMode('follow'); last.copy(o.pos); const far = cam.position.distanceTo(o.pos) > 1500;
   if (v === 'top') fly(() => o.pos, near(o.t.bus ? 190 : 380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(o.t.bus ? 66 : 122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
 }
+// 2D is a real plan: the view opens into parallel lines as it comes to stand over the map, so nothing leans or hides what is behind
+let plan2 = flat2 ? 1 : 0; { const own = cam.updateProjectionMatrix; cam.updateProjectionMatrix = function () {
+  own.call(this); if (!plan2 || mode === 'cab') return; const k = plan2, d = this.position.distanceTo(ctl.target), v = this.view, h = 2 * d * Math.tan(this.fov * Math.PI / 360), w = this.aspect * h, x = v?.enabled ? 2 * v.offsetX / v.fullWidth : 0, y = v?.enabled ? 2 * v.offsetY / v.fullHeight : 0, n = d - 1500, f = d + 1500, e = this.projectionMatrix.elements;
+  const o = [2 / w, 0, 0, 0, 0, 2 / h, 0, 0, 0, 0, -2 / (f - n), 0, -x, y, -(f + n) / (f - n), 1]; for (let i = 0; i < 16; i++) e[i] = e[i] * (1 - k) + o[i] * d * k; this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); }; }
+function unfold(dt) { const to = flat2 && mode !== 'cab' ? 1 : 0; if (plan2 !== to) plan2 = calm ? to : clamp(plan2 + Math.sign(to - plan2) * dt * 1.1, 0, 1); world.U.uFlat.value = plan2; sun.shadow.intensity = 1 - plan2; }
 function setFlat(on, quiet) {
   flat2 = on; store.set('plano', on ? '1' : ''); document.body.classList.toggle('flat', on); $('dbtn').textContent = on ? '3D' : '2D'; $('dbtn').setAttribute('aria-label', on ? _t('Ver el mapa en 3D') : _t('Ver el mapa en 2D')); $('dbtn').title = $('dbtn').getAttribute('aria-label'); if (quiet) return;
   setMode(mode); if (live.get(sel)?.on && mode !== 'free') look(lookV === 'cab' ? 'side' : lookV); else fly(ctl.target.clone(), dist0(), 1, on ? 0 : .5, 1100);
@@ -743,13 +748,24 @@ tier(1e12);
 addEventListener('resize', resize); resize();
 ctl.target.set(18500, 80, 8600); cam.position.copy(ctl.target).add(offset(33000, .7, .5));
 let prev = performance.now(), tick = 0, tl = 0, tu = 0;
+// the last view is kept as a picture, and the next time the app opens on it at once, with the map coming up behind in the same place
+const VISTA = (() => { try { const v = JSON.parse(store.get('vista')); return v && Math.abs(v.a - innerWidth / innerHeight) < .02 ? v : null; } catch { return null; } })();
+let keepP = new THREE.Vector3(), keepAt = 0, keptK = '';
+function keep(t) {
+  if (veiled || mode !== 'free' || sel || still || tween || !laid || document.body.classList.contains('duck') || hs !== 1) { keepAt = t; return; }
+  if (keepP.distanceToSquared(cam.position) > .5) { keepP.copy(cam.position); keepAt = t; return; } if (t - keepAt < 1600) return; const k = [...cam.position.toArray(), ...ctl.target.toArray()].map(Math.round) + '|' + flat2 + tab; if (k === keptK) return; keptK = k;
+  const w = Math.min(1100, Math.round(innerWidth * Math.min(1.5, devicePixelRatio || 1))), c = el('canvas'); c.width = w; c.height = Math.round(w * innerHeight / innerWidth); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+  c.toBlob(b => { if (!b) return; const f = new FileReader(); f.onload = () => { store.set('foto', f.result); store.set('vista', JSON.stringify({ a: innerWidth / innerHeight, p: cam.position.toArray(), t: ctl.target.toArray(), me, flat: flat2 })); }; f.readAsDataURL(b); }, 'image/jpeg', .72);
+}
+// the picture gives way once everything around is in place, or as soon as the map is touched
+let veiled = true, calmN = 0; const unveil = () => { if (!veiled) return; veiled = false; document.body.classList.remove('veil'); setTimeout(() => $('still')?.closest('picture')?.remove() ?? $('still')?.remove(), 700); };
 let busyAt = 0, odd = 0; for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) addEventListener(e, () => { busyAt = performance.now(); }, { passive: true, capture: true });
 renderer.shadowMap.autoUpdate = false;
 function frame(t) {
   odd++; const idle = !tween && t - busyAt > 1200 && (mode === 'free' || dist0() > 400); idleNow = idle; if (idle && odd % 2) return;
   const dt = Math.min(.1, (t - prev) / 1000); prev = t; const ms = nowMs(), c = clock(ms);
   if (introAt && t > introAt) { introAt = 0; if (mode === 'both') look('side'); }
-  dtF = dt; syncTrains(c); dig(dt); camera(dt); shiftView(dt);
+  dtF = dt; syncTrains(c); dig(dt); camera(dt); unfold(dt); shiftView(dt);
   const dist = mode === 'cab' ? 260 : cam.position.distanceTo(ctl.target);
   if (t - tl > 60) { light(dist); tl = t; } else { V.subVectors(sun.position, sun.target.position); sun.target.position.copy(ctl.target); sun.position.copy(ctl.target).add(V); }
   cam.near = mode === 'cab' ? .35 : clamp(dist * .02, .4, 200); cam.far = Math.max(26000, dist * 3); cam.updateProjectionMatrix();
@@ -760,9 +776,9 @@ function frame(t) {
   world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1750 && !(tween && dist > 900 && !world.U.hiR.value.w), dist); sparks(); if (perf(t)) resize();
   if (rails?.visible) rails.barriers(dt, live);
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
-  world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9);
+  { const n = world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9); if (veiled) { calmN = !n && laid && (dist > 1750 || world.patch?.visible) ? calmN + 1 : 0; if (calmN > 12 || tween) unveil(); } }
   if (odd % ((idle ? 4 : 2) * (dist > 2600 ? 3 : 1)) === 0) renderer.shadowMap.needsUpdate = true;
-  cam.updateMatrixWorld(); renderer.render(scene, cam); if (tunnel.a) tunnel.render(renderer, scene, cam, tunO?.g); pins();
+  cam.updateMatrixWorld(); renderer.render(scene, cam); keep(t); if (tunnel.a) tunnel.render(renderer, scene, cam, tunO?.g); pins();
   if (t - tu > 1000) {
     tu = t; tick++; const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
     { const q = !sel && !still && mode === 'free' && !tween && spot(me), off = q && (Math.hypot(q.p.x - ctl.target.x, q.p.z - ctl.target.z) > 420 || dist0() > 2600); $('home').classList.toggle('on', !!off); if (off && $('home').lastChild.textContent !== townName(me)) $('home').lastChild.textContent = townName(me); }
@@ -774,9 +790,10 @@ function frame(t) {
 setMode('free'); view(false); syncTrains(clock()); $('board').replaceChildren(); setMe(me, false, false); show('here'); if (FEED) poll(); document.body.classList.add('usable');
 // first pass: whole world at low detail before it shows
 const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); await nextFrame(); }
-removeEventListener('resize', onSize); resize(); prev = performance.now(); overview(1); renderer.setAnimationLoop(frame); reveal.value = 1e6; document.body.classList.remove('loading'); setTimeout(() => $('still').parentNode.remove(), 1200);
+removeEventListener('resize', onSize); resize(); prev = performance.now(); if (VISTA && VISTA.flat === flat2) { ctl.target.fromArray(VISTA.t); cam.position.fromArray(VISTA.p); } else goMe(1); for (let i = 0; i < 3; i++) { camera(.05); shiftView(1); } addEventListener('pointerdown', e => { if (e.target === canvas || $('pins').contains(e.target)) unveil(); }, { capture: true }); setTimeout(unveil, 14000);
+reveal.value = 1e6; frame(prev); renderer.setAnimationLoop(frame); document.body.classList.remove('loading');
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); const link = (() => { const v = new URLSearchParams(location.search).get('v'); if (!v) return null; if (v.includes('/')) { history.replaceState(null, '', location.pathname); const [line, , dest, town, time, d] = v.split('/').map(q => { try { return decodeURIComponent(q); } catch { return q; } }), m = +time?.slice(0, 2) * 60 + +time?.slice(2), k = plain(town || ''); let best = null; for (const t of [...trainsOn(d), ...busesOn(d)]) if (lineOf(t) === line && rawDest(t).replace(BIOL0, 'Bilbao') === dest) t.s.forEach(q => { const e = Math.abs(q[2] - m) + (plain(name(q[0])) === k || plain(townName(townOf[q[0]])) === k ? 0 : 200); if (!best || e < best[0]) best = [e, t]; }); return best && best[0] < 230 ? [best[1], d] : null; } const d = v.slice(-8), n = v.slice(0, -8), t = [...trainsOn(d), ...busesOn(d)].find(q => String(q.n) === n); history.replaceState(null, '', location.pathname); return t ? [t, d] : null; })();
-setTimeout(() => { if (link) open(...link); else if (!chosen) pick(); else if (!touched) { goMe(3400); if (auto) here(true); } }, calm ? 0 : 700);
+setTimeout(() => { if (link) open(...link); else if (!chosen) pick(); else if (!touched && auto) here(true); }, calm ? 0 : 700);
 if (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw')) navigator.serviceWorker?.register('sw.js').catch(() => { });
 document.addEventListener('visibilitychange', () => { prev = performance.now(); if (FEED && !document.hidden && Date.now() - asked > 4000) poll(); });
 
