@@ -71,8 +71,8 @@ export function buildBuses(vehicles, updates, alerts, now = Date.now() / 1000) {
   return { buses, notices: [...seen.values()] };
 }
 
-const getBus = async name => { const r = await fetch(`${BUS}${name}.pb`, { cf: { cacheTtl: 10, cacheEverything: true } }); if (!r.ok) throw new Error(`Bizkaibus ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
-const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 15, cacheEverything: true } }); if (!r.ok) throw new Error(`Renfe ${r.status}`); return r.json(); };
+const getBus = async name => { const r = await fetch(`${BUS}${name}.pb`, { cf: { cacheTtl: 5, cacheEverything: true } }); if (!r.ok) throw new Error(`Bizkaibus ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
+const get = async url => { const r = await fetch(url, { cf: { cacheTtl: 5, cacheEverything: true } }); if (!r.ok) throw new Error(`Renfe ${r.status}`); return r.json(); };
 
 export async function live() {
   const [fleet, trips, alerts, bus] = await Promise.all([get(FLEET).catch(() => null), get(TRIPS).catch(() => null), get(ALERTS).catch(() => null), Promise.all([getBus('vehicle-positions'), getBus('trip-updates'), getBus('service-alerts').catch(() => null)]).then(b => buildBuses(...b)).catch(() => null)]);

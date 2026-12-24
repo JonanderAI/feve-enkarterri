@@ -2,7 +2,7 @@
 // going up or down together tilt it. Double tap comes closer, a tap with two fingers goes back, and a double tap held and dragged zooms.
 // Following a train or a bus, one finger circles around it.
 import * as THREE from 'three';
-export function gestures({ canvas, pins, cam, ctl, offset, flat, following, off, begin }) {
+export function gestures({ canvas, pins, cam, ctl, offset, flat, following, off, begin, move, rest }) {
   const P = new Map(), ray = new THREE.Raycaster(), n = new THREE.Vector2(), v = new THREE.Vector3(), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   let how = '', y0 = 0, grab = null, two = null, moved = false, t0 = 0, most = 0, tapT = 0, tapX = 0, tapY = 0, second = false, held = [], glide = null, ease = null;
   const mine = e => e.pointerType === 'touch' && (e.target === canvas || pins.contains(e.target)) && !off();
@@ -30,7 +30,7 @@ export function gestures({ canvas, pins, cam, ctl, offset, flat, following, off,
   addEventListener('pointermove', e => {
     const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (off()) return;
     if (P.size === 1) {
-      if (!how) { if (Math.hypot(p.x - p.x0, p.y - p.y0) < 7) return; how = second ? 'zoom' : following() && !flat() ? 'orbit' : 'pan'; if (!moved) mark(p.x, p.y); moved = true; try { canvas.setPointerCapture(e.pointerId); } catch { } return; }
+      if (!how) { if (Math.hypot(p.x - p.x0, p.y - p.y0) < 7) return; how = second ? 'zoom' : following() && !flat() ? 'orbit' : 'pan'; if (!moved) mark(p.x, p.y); moved = true; move(); try { canvas.setPointerCapture(e.pointerId); } catch { } return; }
       if (how === 'pan') note(...pull(p.x, p.y)); else if (how === 'orbit') { const a = -dx * .0062, b = -dy * .0052; swing(a, b); note(a, b); } else if (how === 'zoom') about(following() ? ctl.target : grab, Math.exp(-dy * .008), 0); return;
     }
     const q = pair();
@@ -38,7 +38,7 @@ export function gestures({ canvas, pins, cam, ctl, offset, flat, following, off,
       const [a, b] = [...P.values()], ya = a.y - a.y0, yb = b.y - b.y0, xa = Math.abs(a.x - a.x0), xb = Math.abs(b.x - b.x0), gap = Math.abs(q.l - two.l0), go = Math.max(Math.hypot(xa, ya), Math.hypot(xb, yb)); if (go < 9) return;
       const lone = Math.min(Math.abs(ya), Math.abs(yb)); if (lone < 3 && go < 18) return;                          // wait for the other finger to say something
       how = !flat() && ya * yb > 0 && lone > 3 && Math.max(xa, xb) < Math.max(Math.abs(ya), Math.abs(yb)) * .6 && gap < Math.max(Math.abs(ya), Math.abs(yb)) * .7 && Math.abs(Math.cos(two.a0)) > .45 ? 'tilt' : 'two';
-      moved = true; for (const id of P.keys()) try { canvas.setPointerCapture(id); } catch { } two = { ...two, x: q.x, y: q.y, l: q.l, a: q.a }; mark(q.x, q.y); return;
+      moved = true; move(); for (const id of P.keys()) try { canvas.setPointerCapture(id); } catch { } two = { ...two, x: q.x, y: q.y, l: q.l, a: q.a }; mark(q.x, q.y); return;
     }
     if (how === 'tilt') { swing(0, -(q.y - two.y) * .0062); two.y = q.y; return; }
     let a = Math.atan2(Math.sin(q.a - two.a), Math.cos(q.a - two.a)); if (flat()) a = 0; else if (!two.turn) { const w = Math.atan2(Math.sin(q.a - two.a0), Math.cos(q.a - two.a0)); two.turn = Math.abs(w) > .14; a = 0; }
@@ -48,7 +48,7 @@ export function gestures({ canvas, pins, cam, ctl, offset, flat, following, off,
   const end = e => {
     if (!P.delete(e.pointerId)) return; const t = performance.now(), quick = t - t0 < 280 && !moved && e.type === 'pointerup';
     if (P.size === 1) { const [p] = P.values(); if (moved) { how = following() && !flat() ? 'orbit' : 'pan'; const s = speed(); if (s && how !== 'orbit' && Math.abs(s[2]) > .5) glide = { k: 'zoom', x: s[2], z: 0 }; } p.x0 = p.x; p.y0 = p.y; mark(p.x, p.y); held = []; return; }
-    if (P.size) return;
+    if (P.size) return; rest();
     if (quick && most === 2) { tapT = 0; ease = { G: following() ? ctl.target : grab, s: Math.LN2, d: 0 }; }
     else if (quick && e.target === canvas) { if (second) { tapT = 0; ease = { G: following() ? ctl.target : grab, s: -Math.LN2 * 1.15, d: 0 }; } else { tapT = t; tapX = e.clientX; tapY = e.clientY; } }
     else if (moved && (how === 'pan' || how === 'orbit')) { const s = speed(); if (s) { const far = cam.position.distanceTo(ctl.target), top = how === 'pan' ? far * 3.2 : 4, l = Math.hypot(s[0], s[1]), k = Math.min(1, top / (l || 1)); if (l > (how === 'pan' ? far * .06 : .15)) glide = { k: how, x: s[0] * k, z: s[1] * k }; } }
