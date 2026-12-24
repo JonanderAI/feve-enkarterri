@@ -182,7 +182,10 @@ function syncTrains(c) {
       o = { id, t, pos: new THREE.Vector3(), yaw: 0, scale: 1, g: t.bus ? makeBus(t.badge, t.dest) : makeTrain(t.l === 'B' ? 3600 : 2400, t.dest), late: 0 }; trainRoot.add(o.g); live.set(id, o);
       const p = o.pin = el('button', 'tr'); p.style.setProperty('--k', t.color); o.tip = el('span', 'tip'); o.tip.innerHTML = '<i class="dirc"><svg viewBox="0 0 24 24"><path/></svg><b class="num"></b></i><span class="txt"></span>'; p.append(o.tip); p.setAttribute('aria-label', t.bus ? _t('Bus {0} a {1}', t.badge, t.dest) : _t('Tren {0} a {1}', t.n, t.dest)); p.onclick = () => { const L = o.many > 1 && o.crew; if (!L) return select(id); const B = new THREE.Box3().setFromPoints(L.map(v => v.pos)), m = B.getCenter(new THREE.Vector3()); fly(m, clamp(B.getSize(new THREE.Vector3()).length() * 1.6, 500, dist0() * .4), 1, yawNow(), 1300); }; $('pins').append(p);
     }
-    if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : rt.get(t.n) || 0, e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; if (t.bus && o.gps && o.mm != null) { const off = m - c.min, q = o.still ? (o.fx && o.w?.i === 0 && o.mm <= t.s[0][2] + .1 ? t.s[0][2] - .01 : o.mm + off) : o.top + off - .05; if (m - o.late > q && (o.still ? m >= t.s[0][2] : true)) o.late = m - q; } o.m = m - o.late; const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
+    if (o.gps && Date.now() - o.seen > 18e4) o.gps = false; { const goal = o.gps ? o.goal : o.mute ? 0 : Math.min(rt.get(t.n) || 0, o.cut && o.cut.rep === o.rep ? o.cut.late : 1e3), e = goal - o.late, lim = dtF / 60; if (Math.abs(e) > 4 || !o.w) o.late = goal; else if (Math.abs(e) > .12) o.late += clamp(e * (1 - Math.exp(-dtF / 9)), -lim * .6, lim * .75); } o.m0 = m; o.m = m - o.late;
+    // a late train does not sit out the whole stop of the timetable: past its hour it goes as soon as people are on
+    if (!t.bus && o.late > 0) for (const q of t.s) { if (q[1] > o.m) break; if (o.m < q[2] && m >= q[2] && o.m >= q[1] + .4) { o.late = m - q[2]; o.goal = Math.min(o.goal ?? 0, o.late); o.cut = { rep: o.rep, late: o.late }; o.m = q[2]; } }
+    const w = o.w = where(t, o.m); const L = t.l === 'B' ? H.B : H.S; o.dir = t.bus || L.indexOf(t.s.at(-1)[0]) > L.indexOf(t.s[0][0]) ? 1 : -1;
     o.on = w.d != null && (!t.bus || inMap(tracks[t.l].at(w.d, V))); o.vis = sel === id || !sel && visible(t); o.g.visible = o.on && (o.vis || kindOn(t));   // with one chosen the rest still go by, without their labels
    
     if (o.on) { tracks[t.l].at(w.d, V); const k = clamp((V.distanceTo(cam.position) / 260) ** .5, 1, t.bus ? 3 : 4.5); o.scale = mode === 'cab' ? 1 : k; { const e = V.distanceTo(cam.position) / k; setDetail(o.g, e < 420 ? 0 : e < 1000 ? 1 : 2); } place(o); o.tun = tracks[t.l].kind(w.d) === 1; for (const x of o.g.userData.xray) x.visible = !(mode === 'cab' && sel === id); }
@@ -207,8 +210,10 @@ const scr = new THREE.Vector3();
 function project(p, dy) { scr.copy(p); scr.y += dy; scr.project(cam); return scr.z < 1 && Math.abs(scr.x) < 1.1 && Math.abs(scr.y) < 1.1 ? [(scr.x + 1) / 2 * innerWidth, (1 - scr.y) / 2 * innerHeight] : null; }
 // moving (turned to where it heads), standing at a platform, no live signal
 const STATE = { go: ['M12 19V5M6 11l6-6 6 6', _t('En marcha')], stop: ['M8.5 6v12M15.5 6v12', _t('Parado')], mute: ['M5 5l14 14M12 18.500v.05M8.500 14.500a5 5 0 0 1 3-1.400M5.500 11a9.500 9.500 0 0 1 3-2M12.500 7.900A9.500 9.500 0 0 1 18.500 11', _t('Sin señal')] };
+// where it is standing, if it is: its label then says so and the one of the place steps aside
+const halted = o => o.w?.stop && !o.far ? o.t.s[o.w.i][0] : '';
 function tipOf(o) {
-  const on = o.id === sel, m = on ? null : nextEta.get(o.id), w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace(BIOL, BIO), t = m == null || m > 90 ? '' : m < .7 ? _t('ahora') : `${Math.round(m)} min`, k = w + '|' + t; if (o.tk !== k) { o.tk = k; o.tip.lastChild.replaceChildren(w, ...(t ? [el('small', '', t)] : [])); }
+  const on = o.id === sel, m = on ? null : nextEta.get(o.id), w = on ? short((o.t.s[o.w.stop ? o.w.i : o.w.i + 1] || o.t.s[o.w.i])[0]) : o.t.dest.replace(BIOL, BIO), t = m == null || m > 90 ? '' : m < .7 ? _t('ahora') : `${Math.round(m)} min`, at = o.halt = halted(o), k = w + '|' + t + '|' + at; if (o.tk !== k) { o.tk = k; o.pin.classList.toggle('two', !!at); const h = t ? [el('small', '', t)] : []; if (at) { const b = el('span', 'at'); b.append(el('i', '', on ? _t(o.t.bus ? 'En la parada' : 'En la estación') : w), el('b', '', on ? short(at) : _t('En {0}', short(at)))); o.tip.lastChild.replaceChildren(b, ...h); } else o.tip.lastChild.replaceChildren(w, ...h); }
   const g = !on ? 'go' : o.w.stop ? 'stop' : o.mute ? 'mute' : 'go', p = o.tip.querySelector('path'); if (o.tg !== g) { o.tg = g; p.setAttribute('d', STATE[g][0]); p.parentNode.setAttribute('aria-label', STATE[g][1]); }
   p.parentNode.style.transform = g === 'go' ? `rotate(${o.head + Math.PI / 2}rad)` : '';
 }
@@ -235,11 +240,13 @@ function pins() {
   }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
   const now = performance.now(), key = sel + mode + me + kinds + cars.length + marks.length; if (now - laidAt > 200 || key !== laidKey) { laidAt = now; laidKey = key; arrange(cars, marks, wide); }
+  const held = new Set(cars.filter(([o]) => o.halt && plan.get(o) > 0).map(([o]) => o.halt));
   for (const [o, x, y] of cars) { const st = plan.get(o) || 0, c = o.pin.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); c.toggle('mid', st === 3); o.pin.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
-  for (const [s, b, x, y] of marks) { const st = plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
+  for (const [s, b, x, y] of marks) { const st = held.has(s.s) ? -1 : plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
 }
 function arrange(cars, marks, wide) {
   const old = plan, boxes = [], next = plan = new Map(), top = mobile.matches ? [innerWidth / 2, 28, innerWidth, 60] : [200, 34, 400, 60], low = mobile.matches ? innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--sh-h')) || 300) : innerHeight;
+  const tall = o => o.halt ? 40 : o.id === sel ? 34 : 28;
   const free = (b, own) => !boxes.some(v => v[4] !== own && Math.abs(v[0] - b[0]) < (v[2] + b[2]) / 2 && Math.abs(v[1] - b[1]) < (v[3] + b[3]) / 2) && b[0] - b[2] / 2 > 4 && b[0] + b[2] / 2 < innerWidth - 4;
   boxes.push([...top, null]);
   // groups: whoever lies under a more important disc joins it
@@ -248,9 +255,11 @@ function arrange(cars, marks, wide) {
   for (const o of cars) if (!G.some(g => g.o === o[0])) o[0].many = 0;
   const tryOpen = (o, x, y, w, h, mid) => { const was = old.get(o) || 0, pad = was > 0 ? -3 : 5, W1 = w + D + 10; if (mid) { const b = [x, y, W1 + pad, h + pad, o]; if (o.id === sel || free(b, o)) { boxes.push(b); next.set(o, 3); return true; } } for (const side of was === 2 ? [2, 1] : [1, 2]) { const b = [x + (side === 1 ? 1 : -1) * (W1 / 2 - D / 2), y, W1 + pad, h + pad, o]; if (free(b, o)) { boxes.push(b); next.set(o, side); return true; } } next.set(o, 0); return false; };
   // your town first, then the chosen one, what is coming to you, the stops around it, and the rest while there is room
-  for (const m of marks) if (m[4] === 0) { const w = measure(m[0], 'me' + name(m[0].s), m[1], 'em'), W1 = w + 22; const right = m[2] + W1 < innerWidth; next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, 36, m[0]]); }
-  G.sort((a, b) => (nextEta.get(a.o.id) ?? 1e3) - (nextEta.get(b.o.id) ?? 1e3)); const car = g => tryOpen(g.o, g.x, g.y, measure(g.o, g.o.tk, g.o.pin, '.txt'), g.o.id === sel ? 34 : 28, g.near && g.L.length === 1); for (const g of G) if (g.o.id === sel) car(g);
-  let n = 0; for (const g of G) if (g.o.id !== sel && nextIds.has(g.o.id) && g.L.length === 1) { if (n < (wide ? 5 : 9)) n += car(g); else next.set(g.o, 0); }
+  const car = g => tryOpen(g.o, g.x, g.y, measure(g.o, g.o.tk, g.o.pin, '.txt'), tall(g.o), g.near && g.L.length === 1);
+  // whoever stands at your stop speaks for it, instead of being covered by its label
+  for (const m of marks) if (m[4] === 0) { const g = G.find(g => g.o.halt === m[0].s && g.near && g.L.length === 1); if (g && car(g)) { next.set(m[0], -1); continue; } const w = measure(m[0], 'me' + name(m[0].s), m[1], 'em'), W1 = w + 22; const right = m[2] + W1 < innerWidth; next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, 36, m[0]]); }
+  G.sort((a, b) => (nextEta.get(a.o.id) ?? 1e3) - (nextEta.get(b.o.id) ?? 1e3)); for (const g of G) if (g.o.id === sel && !next.has(g.o)) car(g);
+  let n = 0; for (const g of G) if (g.o.id !== sel && nextIds.has(g.o.id) && g.L.length === 1 && !next.has(g.o)) { if (n < (wide ? 5 : 9)) n += car(g); else next.set(g.o, 0); }
   for (const m of marks) if (m[4] === 1) { boxes.push([m[2], m[3], 24, 24, m[0]]); tryOpen(m[0], m[2], m[3], measure(m[0], name(m[0].s), m[1], 'em'), 26); }
   for (const g of G) if (!next.has(g.o)) { if (g.L.length > 1 || wide) next.set(g.o, 0); else car(g); }
   const seen = new Set(); for (const m of marks) if (m[4] > 1) { const nm = name(m[0].s), dup = [...seen].some(v => v[0] === nm && Math.hypot(v[1] - m[2], v[2] - m[3]) < 130); if (dup || m[3] > low || !free([m[2], m[3], 20, 20, m[0]], m[0])) { next.set(m[0], -1); continue; } seen.add([nm, m[2], m[3]]); boxes.push([m[2], m[3], 22, 22, m[0]]); if (!tryOpen(m[0], m[2], m[3], measure(m[0], nm, m[1], 'em'), 24) && wide) next.set(m[0], -1); }
@@ -383,7 +392,7 @@ function board(c) {
     if (far) clk.textContent = x.tomorrow ? _t('mañana') : ''; else if ((gpsAt || x.t.bus) && Math.abs(dl) >= (x.t.bus ? 2 : 1)) clk.replaceChildren(el('s', '', hm(x.at)), el('b', guess ? '' : dl > 0 ? 'late' : 'ontime', (guess ? '~' : '') + hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
     const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); e.b.classList.toggle('gone', x.gone); if (x.gone) { if (!big.querySelector('.tag')) big.replaceChildren(cancelTag()); clk.replaceChildren(el('s', '', hm(x.at))); } else if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? _t('En la parada') : _t('En la vía') : x.t.bus && !x.L?.gps ? _t('Sin señal') : _t('Llegando'); else if (x.in < 59.5) big.replaceChildren((guess ? '~' : '') + Math.round(x.in), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
-    const at = x.t.bus ? name(x.t.s[x.i][0]) : ''; e.q('.w').textContent = x.t.bus ? o?.mute ? _t('{0}. Sin señal, hora aproximada', at) : o?.gps && o.still && o.w.i === 0 ? _t('{0}. Aún no ha salido de {1}', at, short(x.t.s[0][0])) : live1 && left > 0 ? _t(left === 1 ? '{0}, a 1 parada' : '{0}, a {1} paradas', at, left) : at : !live1 ? _t('Sale a las {0}', hm(x.t.s[0][2])) : left <= 0 ? (o.w.stop ? _t('Parado en la estación') : x.in > 1.5 ? _t('La tuya es la próxima') : _t('Entrando en la estación')) : o.mute ? _t('Sin señal, va según horario') : _t(left === 1 ? 'A 1 parada · {0}' : 'A {1} paradas · {0}', short(x.t.s[o.w.i][0]), left);
+    const at = x.t.bus ? name(x.t.s[x.i][0]) : ''; e.q('.w').textContent = x.t.bus ? o?.mute ? _t('{0}. Sin señal, hora aproximada', at) : o?.gps && o.w.stop && o.w.i === 0 ? _t('{0}. Aún no ha salido de {1}', at, short(x.t.s[0][0])) : live1 && left > 0 ? _t(left === 1 ? '{0}, a 1 parada' : '{0}, a {1} paradas', at, left) : at : !live1 ? _t('Sale a las {0}', hm(x.t.s[0][2])) : left <= 0 ? (o.w.stop ? _t('Parado en la estación') : x.in > 1.5 ? _t('La tuya es la próxima') : _t('Entrando en la estación')) : o.mute ? _t('Sin señal, va según horario') : _t(left === 1 ? 'A 1 parada · {0}' : 'A {1} paradas · {0}', short(x.t.s[o.w.i][0]), left);
     const u = live1 ? clamp(1 - x.in / SPAN, 0, 1) : 0; e.t.style.left = `calc(${u * 100}% - ${u * 7}px)`; e.t.hidden = !live1 || x.in > SPAN; e.q('.way u').style.width = u * 100 + '%'; e.q('.way').hidden = x.i === 0; for (const [p, d] of e.dots) d.classList.toggle('ok', p <= u + .004);
     // when to set off, if you told how far you live
     { const g = e.leave ||= e.b.appendChild(el('span', 'leave')), m = Math.floor(x.in - walk); g.hidden = !walk || x.gone || x.tomorrow || x.in > 90 || x.in < .7; if (!g.hidden) { const s = m >= 1 ? _t('Sal en {0} min', m) : m >= -1 ? _t('Sal ya') : _t('No llegas'); if (g.textContent !== s) { g.textContent = s; g.className = 'leave' + (m >= 1 ? '' : m >= -1 ? ' now' : ' no'); } } }
@@ -644,22 +653,17 @@ function gauge(o, x, at, d) {
   const F = o.fix ||= []; if (F.length && F.at(-1).at >= at) return; const p = F.at(-1); if (p && p.lat === x.lat && p.lon === x.lon && at - p.at < 9e4) return; F.push({ at, d, lat: x.lat, lon: x.lon }); if (F.length > 2) F.shift(); if (F.length < 2) return;
   const dt = (F[1].at - F[0].at) / 1000, v = Math.abs(F[1].d - F[0].d) / dt * 3.6; o.kmh = dt >= 15 && dt < 200 && v < 125 ? { v, at } : null;
 }
-// what the last readings say about how far a bus may be drawn
-function settle(o, x) {
-  const at = x.at || 0, f = o.fx; if (f && f.at >= at) return; const same = f && at - f.at >= 35 && Math.hypot(x.lat - f.lat, (x.lon - f.lon) * .73) * 111000 < 35; o.still = x.d === 0 || same && !!f; o.fx = { at, lat: x.lat, lon: x.lon };
-  o.mm = clock(at * 1000).min - x.lt; const n = x.nx; o.top = n > 0 && n + 1 < o.t.s.length ? o.t.s[n + 1][1] : 1e9;      // it waits at the stop after the next one until there is news
-}
 async function poll() {
   try {
     const r = await fetch(FEED, { cache: 'no-store' }); if (!r.ok) throw 0; const g = await r.json(), at = Date.parse(g.at), c = clock(at); if (!(Date.now() - at < 18e4)) throw 0; gpsAt = at; gone = new Set(g.cancelled || []); notes = (g.notices || []).map(x => ({ ...x, station: x.station && inLang(x.station), text: lang === 'eu' && x.eu || x.text })); rt.clear(); for (const x of g.trains) rt.set(x.n, +x.late || 0);
     const buses = (g.buses || []).filter(x => busById.has(x.n)); busAt = buses.length ? Date.now() : 0; busNow = new Set(buses.map(x => x.n)); 
     for (const x of buses) { const t = busById.get(x.n); let e = busLate(t, x, clock(x.at ? x.at * 1000 : Date.now() - 1e5).min); if (e != null && e < -700) e += 1440; x.lt = e; rt.set(x.n, e >= 2 ? e : 0); }
     drawNotes(); syncTrains(c); for (const o of live.values()) if (o.t.bus) o.mute = !!busAt && !busNow.has(o.t.n) && o.m0 - o.t.s[0][2] > 4;
-    for (const x of buses) for (const o of live.values()) if (o.t.n === x.n && x.lt != null) { o.rep = x.lt >= 2 ? Math.round(x.lt) : 0; gauge(o, x, (x.at || 0) * 1000); settle(o, x); o.goal = o.gps && Math.abs(x.lt - o.goal) < 3 ? o.goal + (x.lt - o.goal) * .6 : x.lt; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = x.lt; } }
+    for (const x of buses) for (const o of live.values()) if (o.t.n === x.n && x.lt != null) { o.rep = x.lt >= 2 ? Math.round(x.lt) : 0; gauge(o, x, (x.at || 0) * 1000); o.goal = o.gps && Math.abs(x.lt - o.goal) < 3 ? o.goal + (x.lt - o.goal) * .6 : x.lt; o.seen = Date.now(); if (!o.gps) { o.gps = true; o.late = x.lt; } }
     for (const x of g.trains) for (const o of live.values()) if (o.t.n === x.n) {
       const off = o.m0 - c0().min, m = c.min + off, rep = +x.late || 0; let late = rep;
       // Renfe's own arrival estimate for the next stop gives the delay to the second instead of to the minute
-      const nx = x.next && x.eta && rep > 0 ? o.t.s.find(q => q[0] === x.next) : null; if (nx) { const e = clock(Date.parse(x.eta)).min + off - nx[1]; if (Math.abs(e - rep) < 2) late = e; } o.info = x; let best = late;
+      const nx = x.next && x.eta && rep > 0 ? o.t.s.find(q => q[0] === x.next) : null; if (nx) { const e = clock(Date.parse(x.eta)).min + off - nx[1]; if (Math.abs(e - rep) < 2) late = e; } o.info = x; if (o.cut) { if (o.cut.rep === rep) late = Math.min(late, o.cut.late); else o.cut = null; } let best = late;
       const X = (x.lon + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), Z = (43.31 - x.lat) * 111132, [d, e] = project1(tracks[o.t.l], X, Z);
       // still at its first station minutes after leaving time, and reported on time: Renfe has no signal from it
       const s0 = o.t.s[0], D0 = stopD[o.t.l]?.[s0[0]]; o.mute = late < 1 && D0 != null && e < 400 && Math.abs(d - D0) < 250 && m - s0[2] > 5; if (o.mute) { o.gps = false; continue; }
