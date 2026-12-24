@@ -6,7 +6,7 @@ export function setLang(l) { try { localStorage.setItem('feve-idioma', l); } cat
 
 const EU = {
   // loading
-  'Cargando': 'Kargatzen', 'Actualizado hace {0} s': 'Duela {0} s eguneratua', 'Actualizado hace {0} min': 'Duela {0} min eguneratua', 'Ubicación estimada': 'Kokapen estimatua',
+  'Cargando': 'Kargatzen', '¿A dónde vas?': 'Nora zoaz?', '¿Dónde estás?': 'Non zaude?', 'Llega a {0} a las {1}': '{0}: {1} iritsiko da', 'Llega antes': 'Lehenago iristen da', 'Ver cómo ir con un cambio': 'Aldaketa batekin nola joan ikusi', 'No hay ninguno directo de {0} a {1}.': 'Ez dago zuzenekorik: {0} – {1}.', 'Todos los destinos': 'Helmuga guztiak', 'Directo desde {0}': 'Zuzenean, {0}(e)tik', 'Estás aquí. {0}, a {1}': 'Hemen zaude. {0}, {1}', 'Hecho. Se abrirá donde estés.': 'Eginda. Zauden tokian irekiko da.', '¿Abrir siempre donde estés?': 'Beti zauden tokian ireki?', 'Sí': 'Bai', 'No': 'Ez', 'Abrir donde esté': 'Nagoen tokian ireki', 'Busca tu parada más cercana al entrar': 'Sartzean geltoki hurbilena bilatzen du', 'Ver todos los destinos': 'Helmuga guztiak ikusi', 'Actualizado hace {0} s': 'Duela {0} s eguneratua', 'Actualizado hace {0} min': 'Duela {0} min eguneratua', 'Ubicación estimada': 'Kokapen estimatua',
   'No se han podido cargar los datos. Recarga la página.': 'Ezin izan dira datuak kargatu. Kargatu berriro orria.', 'Este navegador no tiene activado WebGL, necesario para el mapa 3D.': 'Nabigatzaile honek ez du WebGL aktibatuta, eta beharrezkoa da 3D maparako.',
   // tabs and header
   'Próximos': 'Hurrengoak', 'Viaje': 'Bidaia', 'En ruta': 'Bidean', 'Horario': 'Ordutegia', 'Ajustes': 'Ezarpenak', 'En directo': 'Zuzenean', 'Hace 2 min': 'Duela 2 min', 'Según horario': 'Ordutegiaren arabera',

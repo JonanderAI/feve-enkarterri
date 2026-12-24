@@ -368,9 +368,18 @@ function departures(s, c) {
 const fromOf = t => { const n = townName(t.s[0][0]); return inLang({ Aiara: 'Respaldiza', Barakaldo: 'Cruces' }[n] || n); };
 const SPAN = 30, cards = {}; const nextEta = new Map(); let nextIds = new Set();      // SPAN: minutes drawn on each bar
 let walk = clamp(+(store.get('pie') || 0), 0, 45);
+// where you are heading, if you say so: only what takes you there directly stays on the list
+let goal = '', goals = []; try { goals = (JSON.parse(store.get('destinos')) || []).filter(k => towns.has(k)); } catch { }
+const arrives = (x, j) => x.t.s[j][1] + (x.L?.gps ? Math.round(drift(x.L.late, x.t.s[j][1], x.L.m0)) : x.t.bus ? 0 : Math.max(0, Math.round(x.late)));
+let reachMemo = {}; function reach(s) { const d = today0(), k = s + d; if (reachMemo[k]) return reachMemo[k]; const n = new Map(); for (const t of [...trainsOn(d), ...busesOn(d)]) { const i = callOf(t, s); if (i >= 0) for (const q of new Set(t.s.slice(i + 1).map(q => townOf[q[0]]))) if (q && q !== s) n.set(q, (n.get(q) || 0) + 1); } return reachMemo[k] = n; }
+function setGoal(k) { goal = k && k !== me ? k : ''; if (goal) { goals = [goal, ...goals.filter(q => q !== goal)].slice(0, 4); store.set('destinos', JSON.stringify(goals)); } $('goal').value = goal; for (const k in cards) { cards[k].b.remove(); delete cards[k]; } $('board').replaceChildren(); enter($('p-here')); buzz(); drawGoal(); draw(); }
+function drawGoal() {
+  const R = reach(me), L = [...new Set([...goals, ...[...R].sort((a, b) => b[1] - a[1]).map(v => v[0]).filter(k => k === '05451' || k === '05483' || k === '05475')])].filter(k => k !== me && k !== goal && R.has(k)).slice(0, 2);
+  $('goalx').hidden = !goal; $('chips').hidden = !!goal || !L.length; $('chips').replaceChildren(...L.map(k => { const b = el('button', '', townName(k)); b.type = 'button'; b.onclick = () => setGoal(k); return b; })); labels();
+}
 function board(c) {
   // trains and buses in one list, whatever reaches your town first on top
-  const L0 = departures(me, c).filter(x => kindOn(x.t)), B = $('board'), G = new Map(); nextIds = new Set(); nextEta.clear(); for (const x of L0) { const k = x.t.bus ? x.t.badge + x.t.dest : outward(x.t) ? x.t.l : 'i'; if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
+  const L0 = departures(me, c).filter(x => kindOn(x.t) && (!goal || callOf(x.t, goal) > x.i)), B = $('board'), G = new Map(); nextIds = new Set(); nextEta.clear(); for (const x of L0) { const k = x.t.bus ? x.t.badge + x.t.dest : outward(x.t) ? x.t.l : 'i'; if (!G.has(k)) G.set(k, []); G.get(k).push(x); }
   const today1 = L0.some(x => !x.gone && !x.tomorrow), keys = [...G.keys()].map(k => [k, G.get(k)[0]]).filter(([, x]) => x && (!today1 || !x.tomorrow || !x.t.bus)).sort((a, b) => a[1].in - b[1].in).slice(0, 10).map(v => v[0]);
   for (const k in cards) if (!keys.includes(k)) { cards[k].b.remove(); delete cards[k]; }
   let prevCard = null; for (const k of keys) {
@@ -383,7 +392,7 @@ function board(c) {
     }
     if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
     prevCard = e.b; if (x.L) { nextIds.add(x.t.n + x.d); nextEta.set(x.t.n + x.d, x.in); }
-    const guess = x.t.bus && !x.L?.gps && !x.gone, clk = e.q('.clk'), dl = Math.round(x.late), fin = _t('Llega a las {0}', hm(x.t.s.at(-1)[1] + (x.L?.gps ? Math.round(drift(x.L.late, x.t.s.at(-1)[1], x.L.m0)) : x.t.bus ? 0 : Math.max(0, dl)))); if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
+    const guess = x.t.bus && !x.L?.gps && !x.gone, clk = e.q('.clk'), dl = Math.round(x.late), fin = goal ? _t('Llega a {0} a las {1}', townName(goal), hm(arrives(x, callOf(x.t, goal)))) : _t('Llega a las {0}', hm(arrives(x, x.t.s.length - 1))); if (e.fin !== fin) { e.fin = fin; e.q('.dn em').textContent = fin; } const far = x.tomorrow || x.in > 600; clk.className = 'clk';
     if (far) clk.textContent = x.tomorrow ? _t('mañana') : ''; else if ((gpsAt || x.t.bus) && Math.abs(dl) >= (x.t.bus ? 2 : 1)) clk.replaceChildren(el('s', '', hm(x.at)), el('b', guess ? '' : dl > 0 ? 'late' : 'ontime', (guess ? '~' : '') + hm(x.at + dl))); else { clk.textContent = hm(x.at); if (x.L?.gps) clk.classList.add('ontime'); }
     const big = e.q('.big'), go = x.in < .7; big.className = 'big' + (go ? ' go' : ''); e.b.classList.toggle('gone', x.gone); if (x.gone) { if (!big.querySelector('.tag')) big.replaceChildren(cancelTag()); clk.replaceChildren(el('s', '', hm(x.at))); } else if (go) big.textContent = x.L?.w?.stop && x.L.w.i === x.i ? x.t.bus ? _t('En la parada') : _t('En la vía') : x.t.bus && !x.L?.gps ? _t('Sin señal') : _t('Llegando'); else if (x.in < 59.5) big.replaceChildren((guess ? '~' : '') + Math.round(x.in), el('small', '', 'min')); else if (x.tomorrow || x.in > 600) big.textContent = hm(x.at); else big.replaceChildren(String(Math.floor(Math.round(x.in) / 60)), el('small', '', 'h '), String(Math.round(x.in) % 60).padStart(2, '0'), el('small', '', 'min'));
     const o = x.L, live1 = o && o.m >= x.t.s[0][2], left = live1 ? x.i - (o.w.stop ? o.w.i : o.w.i + 1) : 0;
@@ -395,7 +404,10 @@ function board(c) {
     const th = e.q('.then'), A = A0.filter(y => y !== x && y.tomorrow === x.tomorrow && (!y.gone || y.in < 240)).slice(0, 4), T1 = A.some(y => !y.gone) ? null : D.find(y => y.tomorrow), k2 = A.map(y => y.at + '/' + y.gone + Math.round(y.late)) + '|' + T1?.at + x.tomorrow;
     if (th.dataset.k !== k2) { th.dataset.k = k2; const it = y => y.gone ? el('s', 'cx', hm(y.at)) : el('b', y.late > .9 && y.L?.gps ? 'late' : '', hm(y.at + (y.t.bus ? Math.round(y.late) : Math.max(0, Math.round(y.late))))); th.replaceChildren(...(A.length ? [el('span', '', _t('Después')), ...A.slice(0, 3).map(it)] : T1 ? [el('span', '', _t('Último de hoy. Mañana')), el('b', '', hm(T1.at))] : [])); }
   }
-  if (!L0.length && !B.querySelector('.empty')) B.append(el('p', 'empty', _t('No hay más salidas en el horario cargado.'))); else if (L0.length) B.querySelector('.empty')?.remove();
+  // the one that gets there first is not always the one that leaves first
+  { const T = goal ? keys.map(k => [k, G.get(k)[0]]).filter(([, x]) => !x.gone && !x.tomorrow && x.in < 90).map(([k, x]) => [k, arrives(x, callOf(x.t, goal))]).sort((a, b) => a[1] - b[1]) : [], best = T.length > 1 && T[0][0] !== keys[0] && T[1][1] - T[0][1] >= 2 ? T[0][0] : null; for (const k of keys) { const e = cards[k]; e.b.classList.toggle('first', k === best); if (k === best) e.q('.dn em').dataset.t = _t('Llega antes'); } }
+  if (!L0.length && goal && !B.querySelector('.empty')) { const b = el('button', 'line-b', _t('Ver cómo ir con un cambio')); b.onclick = () => { $('from').value = me; $('to').value = goal; show('dep'); }; const p = el('div', 'empty'); p.append(el('p', '', _t('No hay ninguno directo de {0} a {1}.', townName(me), townName(goal))), b); B.append(p); }
+  else if (!L0.length && !B.querySelector('.empty')) B.append(el('p', 'empty', _t('No hay más salidas en el horario cargado.'))); else if (L0.length) B.querySelector('.empty')?.remove();
 }
 function draw() {
   labels();
@@ -489,16 +501,17 @@ const allS = [...towns.values()].map(t => [t.k, t.n]).sort((a, b) => a[1].locale
 for (const [k, v] of [...new Map(busPat.map(p => [`b:${p.line}:${p.dest}`, `${p.line}  ${p.dest}`]))].sort()) { const o = el('option', '', _t('{0} a {1}', ...v.split('  '))); o.value = k; $('dir').append(o); }
 opts($('me'), allS, me); opts($('from'), allS, townOf[store.get('from')] || me); opts($('to'), allS, townOf[store.get('to')] || (me === '05451' ? '05467' : '05451'));
 const today = clock().day, d0 = H.cal[today] != null ? today : days[0], dl = days.filter(d => d >= d0).map(d => [d, d === today ? _t('Hoy, {0}', dayLabel(d).split(' ')[1]) : dayLabel(d)]); opts($('day'), dl, d0); opts($('day2'), dl, d0);
-function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save) { chosen = true; store.set('estacion', s); } $('me').value = $('mine2').value = s; { const t = towns.get(s), n = t.ids.filter(k => k[0] === 'b').length, b = !n ? '' : n === 1 ? _t('1 parada de bus') : _t('{0} paradas de bus', n); $('mehas').textContent = t.st.length ? b ? _t('Estación de tren y {0}', b) : _t('Estación de tren') : b; } if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } if (go) goMe(); draw(); }
+function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save) { chosen = true; store.set('estacion', s); $('always').hidden = true; } $('me').value = $('mine2').value = s; { const t = towns.get(s), n = t.ids.filter(k => k[0] === 'b').length, b = !n ? '' : n === 1 ? _t('1 parada de bus') : _t('{0} paradas de bus', n); $('mehas').textContent = t.st.length ? b ? _t('Estación de tren y {0}', b) : _t('Estación de tren') : b; } if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } $('gps').classList.remove('on'); if (goal === s) goal = $('goal').value = ''; drawGoal(); if (go) goMe(); draw(); }
 function goMe(ms = 2600) { if (sel || still) deselect(); setMode('free'); const q = spot(me); if (!q) return overview(ms); fly(q.p, UNDER.has(me) ? near(260) : tall() ? 1150 : 740, UNDER.has(me) ? .8 : tall() ? .86 : .96, q.yaw + (tall() ? .5 : .75), ms); }
 for (const q of [$('me'), $('mine2')]) { opts(q, [['geo', _t('Usar mi ubicación')], ...allS], me); q.onchange = () => { if (q.value === 'geo') { q.value = me; pick(); locate(); } else setMe(q.value, q.id === 'me'); }; }
 // own pickers: a button per select and one shared list; the select keeps the value and fires the change
 const chooser = $('chooser'), clist = $('clist'), find = $('cfind'), plain = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); let pickFor = null;
-const SEL = ['me', 'mine2', 'from', 'to', 'plist', 'day', 'day2'].map(k => { const q = $(k), b = el('button', 'pk'); b.type = 'button'; b.append(el('span'), svg('down')); b.setAttribute('aria-haspopup', 'listbox'); q.after(b); q.tabIndex = -1; q.classList.add('raw'); q.setAttribute('aria-hidden', 'true'); b.onclick = e => { e.preventDefault(); openPicker(q); }; return [q, b]; });
+opts($('goal'), [['', _t('¿A dónde vas?')], ...allS], ''); $('goal').onchange = () => setGoal($('goal').value); $('goalx').onclick = () => setGoal('');
+const SEL = ['me', 'goal', 'mine2', 'from', 'to', 'plist', 'day', 'day2'].map(k => { const q = $(k), b = el('button', 'pk'); b.type = 'button'; b.append(el('span'), svg('down')); b.setAttribute('aria-haspopup', 'listbox'); q.after(b); q.tabIndex = -1; q.classList.add('raw'); q.setAttribute('aria-hidden', 'true'); b.onclick = e => { e.preventDefault(); openPicker(q); }; return [q, b]; });
 function labels() { for (const [q, b] of SEL) { const t = q.selectedOptions[0]?.textContent || ''; if (b.firstChild.textContent !== t) b.firstChild.textContent = t; b.setAttribute('aria-label', `${q.getAttribute('aria-label') || ''} ${t}`.trim()); } }
-const TITLE = { me: _t('Tu pueblo'), mine2: _t('Tu pueblo'), from: _t('Desde'), to: _t('Hasta'), plist: _t('Tu pueblo'), day: _t('Día'), day2: _t('Día'), dir: _t('Línea') };
+const TITLE = { goal: _t('¿A dónde vas?'), me: _t('¿Dónde estás?'), mine2: _t('Tu pueblo'), from: _t('Desde'), to: _t('Hasta'), plist: _t('Tu pueblo'), day: _t('Día'), day2: _t('Día'), dir: _t('Línea') };
 function openPicker(q) {
-  pickFor = q; const st = ['me', 'mine2', 'from', 'to', 'plist'].includes(q.id); $('ctitle').textContent = TITLE[q.id]; find.hidden = !st; find.value = ''; clist.className = st ? 'st-list' : ''; fill(); chooser.showModal(); clist.querySelector('.on')?.scrollIntoView({ block: 'center' }); if (!mobile.matches && st) find.focus();
+  pickFor = q; const st = ['me', 'goal', 'mine2', 'from', 'to', 'plist'].includes(q.id); $('ctitle').textContent = TITLE[q.id]; find.hidden = !st; find.value = ''; clist.className = st ? 'st-list' : ''; fill(); chooser.showModal(); clist.querySelector('.on')?.scrollIntoView({ block: 'center' }); if (!mobile.matches && st) find.focus();
 }
 function fill() {
   const q = pickFor, st = !find.hidden, f = plain(find.value.trim()), item = (v, t, c = '') => { const b = el('button', c + (v === q.value ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { chooser.close(); q.value = v; q.dispatchEvent(new Event('change')); labels(); }; return b; }, out = [];
@@ -506,7 +519,9 @@ function fill() {
   else {
     if ((q.id === 'me' || q.id === 'mine2') && !f) out.push(item('geo', _t('Usar mi ubicación'), 'geo'));
     const T = [...towns.values()], near = t => t.st.some(k => H.B.includes(k) || H.S.indexOf(k) <= H.S.indexOf('05497')); let any = false;
-    for (const [t, L, c] of [[_t('Con tren'), T.filter(t => t.st.length && near(t)), 'var(--c4)'], [_t('Solo bus'), T.filter(t => !t.st.length).sort((a, b) => a.n.localeCompare(b.n, 'es')), 'var(--bus)'], [_t('Hacia Santander'), T.filter(t => t.st.length && !near(t)), 'var(--c5)']]) { const m = L.filter(q => plain(q.n + ' ' + q.ids.map(name).join(' ')).includes(f)); if (!m.length) continue; any = true; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(q => item(q.k, q.n))); out.push(g); }
+    if (q.id === 'goal' && goal && !f) out.push(item('', _t('Todos los destinos'), 'geo'));
+    const R = q.id === 'goal' && reach(me);
+    for (const [t, L, c] of R ? [[_t('Directo desde {0}', townName(me)), T.filter(t => R.has(t.k)), 'var(--pri)'], [_t('Con un cambio'), T.filter(t => !R.has(t.k) && t.k !== me && near(t) | !t.st.length), 'var(--line)']] : [[_t('Con tren'), T.filter(t => t.st.length && near(t)), 'var(--c4)'], [_t('Solo bus'), T.filter(t => !t.st.length).sort((a, b) => a.n.localeCompare(b.n, 'es')), 'var(--bus)'], [_t('Hacia Santander'), T.filter(t => t.st.length && !near(t)), 'var(--c5)']]) { const m = L.filter(q => plain(q.n + ' ' + q.ids.map(name).join(' ')).includes(f)); if (!m.length) continue; any = true; const g = el('div', 'line'); g.style.setProperty('--k', c); g.append(el('h3', '', t), ...m.map(q => item(q.k, q.n))); out.push(g); }
     if (!any) out.push(el('p', 'empty', _t('No hay ningún pueblo ni parada con ese nombre.')));
   }
   clist.replaceChildren(...out);
@@ -515,14 +530,24 @@ find.oninput = fill; $('cx').onclick = () => chooser.close(); chooser.onclick = 
 // first visit: your station, from a list or from where you are
 const pick = () => { if (!$('pick').open) $('pick').showModal(); $('pmsg').textContent = ''; $('plist').value = ''; labels(); };
 opts($('plist'), [['', _t('Elegir de la lista')], ...allS]); $('plist').onchange = () => { if ($('plist').value) { setMe($('plist').value); $('pick').close(); } }; $('pgeo').onclick = () => locate(); $('pno').onclick = () => $('pick').close();
+// the town nearest to where the phone is, and its closest stop on foot
+const nearest = () => new Promise((ok, no) => { if (!navigator.geolocation) return no({ code: 0 }); navigator.geolocation.getCurrentPosition(({ coords: p }) => { const x = (p.longitude + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), z = (43.31 - p.latitude) * 111132, [m, k] = Object.keys(townOf).map(k => [Math.hypot(H.st[k][1] - x, H.st[k][2] - z), k]).sort((a, b) => a[0] - b[0])[0]; ok({ m, k, s: townOf[k] }); }, no, { timeout: 12000, maximumAge: 6e4 }); });
+const whyNot = e => e.code === 1 ? _t('No hay permiso para ver tu ubicación. Elígelo de la lista.') : e.code === 0 ? _t('Este navegador no da la ubicación. Elígelo de la lista.') : e.far ? _t('Estás a {0} km de la línea. Elige uno de la lista.', e.far) : _t('No se ha podido encontrar tu ubicación. Elígelo de la lista.');
+const spotted = async () => { const p = await nearest(); if (p.m > 3e4) throw { far: Math.round(p.m / 1000) }; return p; };
 function locate() {
-  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = _t('Usar mi ubicación'); }; if (!navigator.geolocation) return say(_t('Este navegador no da la ubicación. Elígelo de la lista.'));
-  b.disabled = true; b.textContent = _t('Buscando la más cercana');
-  navigator.geolocation.getCurrentPosition(({ coords: p }) => {
-    const x = (p.longitude + 3.365) * 111320 * Math.cos(43.31 * Math.PI / 180), z = (43.31 - p.latitude) * 111132, [d, s] = Object.keys(townOf).map(k => [Math.hypot(H.st[k][1] - x, H.st[k][2] - z), townOf[k]]).sort((a, b) => a[0] - b[0])[0];
-    if (d > 3e4) return say(_t('Estás a {0} km de la línea. Elige uno de la lista.', Math.round(d / 1000))); say(''); setMe(s); $('pick').close();
-  }, e => say(e.code === 1 ? _t('No hay permiso para ver tu ubicación. Elígelo de la lista.') : _t('No se ha podido encontrar tu ubicación. Elígelo de la lista.')), { timeout: 12000, maximumAge: 3e5 });
+  const b = $('pgeo'), say = t => { $('pmsg').textContent = t; b.disabled = false; b.textContent = _t('Usar mi ubicación'); }; b.disabled = true; b.textContent = _t('Buscando la más cercana');
+  spotted().then(p => { say(''); setMe(p.s); $('pick').close(); atMe(p); }, e => say(whyNot(e)));
 }
+// opening where you are: asked once, after the first time you use it, and changed in the settings
+let auto = store.get('aqui') === '1', asking = false;
+const atMe = p => { $('mehas').textContent = _t('Estás aquí. {0}, a {1}', name(p.k), p.m < 950 ? `${Math.max(10, Math.round(p.m / 10) * 10)} m` : `${(p.m / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km`); $('gps').classList.add('on'); };
+async function here(quiet) {
+  if (asking) return; asking = true; $('gps').classList.add('busy');
+  try { const p = await spotted(); if (quiet && (touched || sel || still)) return; if (p.s !== me) setMe(p.s, true, false); else if (!quiet) goMe(); atMe(p); if (!quiet) { buzz(); $('always').hidden = auto || store.get('aqui') === '0'; } }
+  catch (e) { if (!quiet) toast(whyNot(e)); } finally { asking = false; $('gps').classList.remove('busy'); }
+}
+const setAuto = v => { auto = v; store.set('aqui', v ? '1' : '0'); $('auto').checked = v; $('always').hidden = true; };
+$('gps').onclick = () => here(); $('auto').checked = auto; $('auto').onchange = () => { setAuto($('auto').checked); if (auto) here(); }; { const [y, n] = $('always').querySelectorAll('button'); y.onclick = () => { setAuto(true); toast(_t('Hecho. Se abrirá donde estés.')); }; n.onclick = () => setAuto(false); }
 // saved routes, kept on this device
 let favs = []; try { favs = JSON.parse(store.get('rutas')) || []; } catch { } favs = favs.filter(f => townOf[f[0]] && townOf[f[1]]).map(f => f.map(k => townOf[k]));
 const favAt = () => favs.findIndex(f => f[0] === $('from').value && f[1] === $('to').value);
@@ -751,7 +776,7 @@ setMode('free'); view(false); syncTrains(clock()); $('board').replaceChildren();
 const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); await nextFrame(); }
 removeEventListener('resize', onSize); resize(); prev = performance.now(); overview(1); renderer.setAnimationLoop(frame); reveal.value = 1e6; document.body.classList.remove('loading'); setTimeout(() => $('still').parentNode.remove(), 1200);
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); const link = (() => { const v = new URLSearchParams(location.search).get('v'); if (!v) return null; if (v.includes('/')) { history.replaceState(null, '', location.pathname); const [line, , dest, town, time, d] = v.split('/').map(q => { try { return decodeURIComponent(q); } catch { return q; } }), m = +time?.slice(0, 2) * 60 + +time?.slice(2), k = plain(town || ''); let best = null; for (const t of [...trainsOn(d), ...busesOn(d)]) if (lineOf(t) === line && rawDest(t).replace(BIOL0, 'Bilbao') === dest) t.s.forEach(q => { const e = Math.abs(q[2] - m) + (plain(name(q[0])) === k || plain(townName(townOf[q[0]])) === k ? 0 : 200); if (!best || e < best[0]) best = [e, t]; }); return best && best[0] < 230 ? [best[1], d] : null; } const d = v.slice(-8), n = v.slice(0, -8), t = [...trainsOn(d), ...busesOn(d)].find(q => String(q.n) === n); history.replaceState(null, '', location.pathname); return t ? [t, d] : null; })();
-setTimeout(() => { if (link) open(...link); else if (!chosen) pick(); else if (!touched) goMe(3400); }, calm ? 0 : 700);
+setTimeout(() => { if (link) open(...link); else if (!chosen) pick(); else if (!touched) { goMe(3400); if (auto) here(true); } }, calm ? 0 : 700);
 if (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw')) navigator.serviceWorker?.register('sw.js').catch(() => { });
 document.addEventListener('visibilitychange', () => { prev = performance.now(); if (FEED && !document.hidden && Date.now() - asked > 4000) poll(); });
 
