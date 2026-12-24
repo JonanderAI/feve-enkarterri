@@ -87,7 +87,7 @@ const cam = new THREE.PerspectiveCamera(42, 1, 1, 200000);
 const sun = new THREE.DirectionalLight(0xffe2ba, 3), hemi = new THREE.HemisphereLight(0xdfeaf5, 0x9a9078, 1.5);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6; scene.add(sun, sun.target, hemi);
 for (const T of [data.via.B.p, data.via.S.p, ...data.via.x]) for (const p of T) p[2] *= RELIEF;
-await breathe(); const world = new World(scene, data); world.makeFar(data.lejos); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
+await breathe(); const world = new World(scene, data); world.renderer = renderer; canvas.addEventListener('webglcontextrestored', () => world.repaint()); world.makeFar(data.lejos); await breathe(); world.cuttings([data.via.B.p, data.via.S.p]);
 const TB = new Track(data.via.B.p, data.via.B.s, data.via.B.len), TS = new Track(data.via.S.p, data.via.S.s, data.via.S.len), tracks = { B: TB, S: TS };
 let split = 0; while (Math.hypot(TB.p[split][0] - TS.p[split][0], TB.p[split][1] - TS.p[split][1]) < 8) split++;
 world.lines = [TB.p, TS.p];
@@ -729,7 +729,7 @@ function frame(t) {
   const o = live.get(sel) || [...live.values()].find(q => q.on && !q.t.bus); head.intensity = o?.on && o.tun && dist < 1500 && mode !== 'free' ? 700 : 0;
   if (head.intensity) { const T = tracks[o.t.l]; T.at(o.w.d + o.dir * (o.g.userData.len + 1), A); T.at(o.w.d + o.dir * 90, B); head.position.set(A.x, A.y + 3.2, A.z); head.target.position.copy(B); }
   rails.visible = dist < 14000; if (odd % 10 === 0 && rails.visible) rails.lod(cam.position); stopsB.mesh.visible = dist < 2600;
-  world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1300 && !(tween && dist > 700)); sparks(); if (perf(t)) resize();
+  world.U.uT.value = t / 1000 % 4000; if (!tween || tick % 2) world.sharpen(ctl.target.x, ctl.target.z, dist < 1750 && !(tween && dist > 900 && !world.U.hiR.value.w), dist); sparks(); if (perf(t)) resize();
   if (rails.visible) rails.barriers(dt, live);
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
   world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9);
