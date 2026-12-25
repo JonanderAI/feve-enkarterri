@@ -353,7 +353,7 @@ function view(detail) { $('list').style.display = detail ? 'none' : 'contents'; 
 let introAt = 0;                                 // when the opening view hands over to the close one
 function select(id, v) { if (FEED && Date.now() - asked > 2500) poll(); const o = live.get(id); still = null; sel = id; busRoute(o?.t.bus ? o.t : null); view(true); buzz(); if (o?.on) { look(v || 'side'); } drawDetail(); $('detail').querySelector('.pane').scrollTop = 0; }
 function deselect() { sel = still = null; busRoute(null); if (mode !== 'free') setMode('free'); view(false); draw(); }
-const badge = t => { const b = el('span', 'bd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${t.bus ? 'bus' : 'tren'}"/></svg>`; if (t.badge.length > 3) b.classList.add('bw'); b.append(el('b', '', t.badge)); return b; };
+const badge = t => { const b = el('span', 'bd'); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#k-${t.bus ? 'bus' : 'tren'}"/></svg>`; b.append(t.badge); return b; };
 const eta = m => { if (m < .7) return _t('ahora'); m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h` + (m % 60 ? ` ${m % 60} min` : ""); };
 const lateTxt = o => o?.mute && !o.gps ? _t('sin señal') : !o?.gps ? '' : o.rep >= 1 ? `+${o.rep} min` : _t('puntual');
 // one look for every state: late, on time, cancelled, no signal
@@ -501,7 +501,7 @@ function drawTable(c) {
 }
 function drawDetail() {
   const o = live.get(sel), t = o?.t || still?.[0]; if (!t) return; sheet.style.setProperty('--k', t.color);
-  { const b = badge(t); $('dbd').className = b.className; $('dbd').replaceChildren(...b.childNodes); } $('bell').classList.toggle('on', !!watchOf(t)); $('dt').textContent = t.dest.replace(BIOL, BIO);
+  $('dbd').replaceChildren(...badge(t).childNodes); $('bell').classList.toggle('on', !!watchOf(t)); $('dt').textContent = t.dest.replace(BIOL, BIO);
   const off = !o && isGone(t, still?.[1]), tg = $('dtag'); $('detail').classList.toggle('off', off); tg.replaceChildren(); { const g = off ? cancelTag() : o ? tagOf(o) : ''; if (g) tg.append(g); }
   $('state').hidden = !!o?.on; if (!o?.on) $('state').textContent = o ? status(o) : off ? _t('Hoy no circula') : dayLabel(still[1]);
   $('tele').hidden = $('sub').hidden = !o?.on; if (!o?.on) subTab(0); $('cams').classList.toggle('no', !o?.on);
