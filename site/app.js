@@ -272,9 +272,9 @@ function arrange(cars, marks, wide) {
 let tween = null;
 const offset = (dist, polar, yaw) => new THREE.Vector3(Math.sin(polar) * Math.sin(yaw), Math.cos(polar), Math.sin(polar) * Math.cos(yaw)).multiplyScalar(dist);
 const yawNow = () => Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z);
-let flat2 = store.get('plano') === '1';
+let flat2 = store.get('plano') === '1', intro = true;      // it opens as a flat map and rises once everything is in place
 function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
-  if (flat2) { polar = .001; yaw = 0; }
+  if (flat2 || intro) { polar = .001; yaw = 0; }
   if (typeof p === 'object' && p.isVector3) mode === 'free' || setMode('free');
   const g = typeof p === 'function' ? p : () => p, a = new THREE.Vector3().subVectors(cam.position, ctl.target), d = Math.max(1, a.length()), y0 = Math.atan2(a.x, a.z);
   // far jumps rise first, cross and come down; near ones just glide
@@ -282,7 +282,7 @@ function fly(p, dist, polar = 1, yaw = yawNow(), ms = 2200) {
   const top = Math.max(...[.3, .4, .5, .6, .7].map(s => path.at(s)[1])) / Math.max(w0, w1), span = clamp(700 + path.S * 620, 900, 3600); tween = { t0: performance.now(), ms: calm || ms <= 1 ? 1 : ms < 1700 ? Math.min(ms, span) : span, q0: ctl.target.clone(), get: g, d1: dist, path, p0: Math.acos(clamp(a.y / d, -1, 1)), p1: polar, lean: clamp((top - 1) * .5, 0, 1), y0, y1: y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)) };
 }
 let lookV = 'side';
-function setMode(m) { mode = m; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f || flat2; ctl.enableRotate = !flat2; ctl.maxPolarAngle = flat2 ? .001 : 1.5; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f && !flat2 ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = ctl.touches.TWO = -1; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
+function setMode(m) { mode = m; if (m !== 'free') intro = false; document.body.classList.toggle('cab', m === 'cab'); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', m === b.dataset.v || m === 'follow' && b.dataset.v === lookV)); ctl.enabled = m !== 'cab'; const f = m !== 'free'; ctl.enablePan = !f || flat2; ctl.enableRotate = !flat2; ctl.maxPolarAngle = flat2 ? .001 : 1.5; ctl.zoomToCursor = !f; ctl.minDistance = f ? 24 : 40; ctl.maxDistance = f && m !== 'both' ? 2600 : 62000; ctl.mouseButtons.LEFT = f && !flat2 ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; ctl.touches.ONE = ctl.touches.TWO = -1; cam.fov = m === 'cab' ? (tall() ? 74 : 60) : 42; cam.updateProjectionMatrix(); }
 const last = new THREE.Vector3(), okT = new THREE.Vector3(18500, 80, 8600);
 let offY = 0, offX = 0, touch = null;
 function shiftView(dt) {                       // keeps the subject in the part of the screen the panels leave free
@@ -311,10 +311,10 @@ function look(v) {                             // both | side | top | cab
   if (v === 'top') fly(() => o.pos, near(o.t.bus ? 190 : 380), .38, o.yaw + Math.PI, far ? 2800 : 1600); else fly(() => o.pos, near(o.t.bus ? 66 : 122), 1.04, o.yaw + (tall() ? .4 : .62), far ? 3600 : 1900);
 }
 // 2D is a real plan: the view opens into parallel lines as it comes to stand over the map, so nothing leans or hides what is behind
-let plan2 = flat2 ? 1 : 0; { const own = cam.updateProjectionMatrix; cam.updateProjectionMatrix = function () {
+let plan2 = 1; { const own = cam.updateProjectionMatrix; cam.updateProjectionMatrix = function () {
   own.call(this); if (!plan2 || mode === 'cab') return; const k = plan2, d = this.position.distanceTo(ctl.target), v = this.view, h = 2 * d * Math.tan(this.fov * Math.PI / 360), w = this.aspect * h, x = v?.enabled ? 2 * v.offsetX / v.fullWidth : 0, y = v?.enabled ? 2 * v.offsetY / v.fullHeight : 0, n = d - 1500, f = d + 1500, e = this.projectionMatrix.elements;
   const o = [2 / w, 0, 0, 0, 0, 2 / h, 0, 0, 0, 0, -2 / (f - n), 0, -x, y, -(f + n) / (f - n), 1]; for (let i = 0; i < 16; i++) e[i] = e[i] * (1 - k) + o[i] * d * k; this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); }; }
-function unfold(dt) { const to = flat2 && mode !== 'cab' ? 1 : 0; if (plan2 !== to) plan2 = calm ? to : clamp(plan2 + Math.sign(to - plan2) * dt * 1.1, 0, 1); world.U.uFlat.value = plan2; sun.shadow.intensity = 1 - plan2; }
+function unfold(dt) { const to = (flat2 || intro) && mode !== 'cab' ? 1 : 0; if (plan2 !== to) plan2 = calm ? to : clamp(plan2 + Math.sign(to - plan2) * dt * 1.1, 0, 1); world.U.uFlat.value = plan2; sun.shadow.intensity = 1 - plan2; }
 function setFlat(on, quiet) {
   flat2 = on; store.set('plano', on ? '1' : ''); document.body.classList.toggle('flat', on); $('dbtn').textContent = on ? '3D' : '2D'; $('dbtn').setAttribute('aria-label', on ? _t('Ver el mapa en 3D') : _t('Ver el mapa en 2D')); $('dbtn').title = $('dbtn').getAttribute('aria-label'); if (quiet) return;
   setMode(mode); if (live.get(sel)?.on && mode !== 'free') look(lookV === 'cab' ? 'side' : lookV); else fly(ctl.target.clone(), dist0(), 1, on ? 0 : .5, 1100);
@@ -411,7 +411,7 @@ function board(c) {
         if (!e || e.id !== x.t.n + x.d + me) {
       const b = el('button', 'card'); b.innerHTML = '<div class="m"><span class="bd"></span><span class="dn"><strong></strong><em></em></span><span class="big"></span></div><div class="way"><u></u><b></b></div><div class="ends"><span class="w"></span><span class="clk"></span></div><div class="then"></div>';
       const n = { id: x.t.n + x.d + me, b, q: s => b.querySelector(s) }; e ? e.b.replaceWith(b) : prevCard ? prevCard.after(b) : B.prepend(b); e = cards[k] = n; b.onclick = () => open(x.t, x.d);
-      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); { const from = fromOf(x.t), to = x.t.dest.replace(BIOL, BIO); n.q('strong').replaceChildren(...(from && from !== to ? [el('i', '', from + ' – ')] : []), to); if (watchOf(x.t)) n.q('strong').insertAdjacentHTML('beforeend', '<svg class="bl" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500a2.200 2.200 0 0 0 4 0"/></svg>'); }
+      b.style.setProperty('--k', x.t.color); n.q('.bd').replaceWith(badge(x.t)); { const from = fromOf(x.t), to = x.t.dest.replace(BIOL, BIO); n.q('strong').replaceChildren(...(from && from !== to ? [el('i', '', from + ' – ')] : []), to); if (watchOf(x.t)) n.q('strong').insertAdjacentHTML('beforeend', '<svg class="bl" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.250a6 6 0 0 0-6 6v3.900L4.400 16.200a.9.9 0 0 0 .8 1.300h13.600a.9.9 0 0 0 .8-1.300L18 13.150V9.250a6 6 0 0 0-6-6zM9.900 20.500a2.400 2.400 0 0 0 4.200 0"/></svg>'); }
       const w = n.q('.way'); n.t = n.q('.way b'); n.dots = []; for (let i = 0; i < x.i; i++) { const m = x.t.s[x.i][2] - x.t.s[i][2]; if (m > SPAN) continue; const p = el('i'); p.style.left = (1 - m / SPAN) * 100 + '%'; w.append(p); n.dots.push([1 - m / SPAN, p]); }
     }
     if (prevCard ? prevCard.nextElementSibling !== e.b : B.firstElementChild !== e.b) prevCard ? prevCard.after(e.b) : B.prepend(e.b);
@@ -531,7 +531,7 @@ const allS = [...towns.values()].map(t => [t.k, t.n]).sort((a, b) => a[1].locale
 for (const [k, v] of [...new Map(busPat.map(p => [`b:${p.line}:${p.dest}`, `${p.line}  ${p.dest}`]))].sort()) { const o = el('option', '', _t('{0} a {1}', ...v.split('  '))); o.value = k; $('dir').append(o); }
 opts($('me'), allS, me); opts($('from'), allS, townOf[store.get('from')] || me); opts($('to'), allS, townOf[store.get('to')] || (me === '05451' ? '05467' : '05451'));
 const today = clock().day, d0 = H.cal[today] != null ? today : days[0], dl = days.filter(d => d >= d0).map(d => [d, d === today ? _t('Hoy, {0}', dayLabel(d).split(' ')[1]) : dayLabel(d)]); opts($('day'), dl, d0); opts($('day2'), dl, d0);
-function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save) { chosen = true; store.set('estacion', s); $('always').hidden = true; } $('me').value = $('mine2').value = s; { const t = towns.get(s), n = t.ids.filter(k => k[0] === 'b').length, b = !n ? '' : n === 1 ? _t('1 parada de bus') : _t('{0} paradas de bus', n); $('mehas').textContent = t.st.length ? b ? _t('Estación de tren y {0}', b) : _t('Estación de tren') : b; } if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } $('gps').classList.remove('on'); if (goal === s) goal = $('goal').value = ''; drawGoal(); if (go) goMe(); draw(); }
+function setMe(s, go = true, save = true) { me = s = townOf[s] || s; if (save && homeMe !== me) { const q = spot(me); if (q) { homeT.copy(q.p); homeD = UNDER.has(me) ? near(260) : tall() ? 1150 : 740; homeMe = me; } } if (save) { chosen = true; store.set('estacion', s); $('always').hidden = true; } $('me').value = $('mine2').value = s; { const t = towns.get(s), n = t.ids.filter(k => k[0] === 'b').length, b = !n ? '' : n === 1 ? _t('1 parada de bus') : _t('{0} paradas de bus', n); $('mehas').textContent = t.st.length ? b ? _t('Estación de tren y {0}', b) : _t('Estación de tren') : b; } if (gpsAt) drawNotes(); $('munder').hidden = !UNDER.has(s); $('from').value = s; if ($('to').value === s) $('to').value = s === '05451' ? '05467' : '05451'; for (const q of stations) { q.b.classList.toggle('me', q.s === s); q.w = 0; } $('gps').classList.remove('on'); if (goal === s) goal = $('goal').value = ''; drawGoal(); if (go) goMe(); draw(); }
 // where you are, while the phone tells: the map stays on you and not on the station
 let you = null, watchId = null; const youHere = () => you && you.s === me && you.m < 6000;
 const youDot = el('div', 'off'); youDot.id = 'you'; $('pins').append(youDot);
@@ -814,17 +814,19 @@ addEventListener('resize', resize); resize();
 ctl.target.set(18500, 80, 8600); cam.position.copy(ctl.target).add(offset(33000, .7, .5));
 let prev = performance.now(), tick = 0, tl = 0, tu = 0;
 // the last view is kept as a picture, and the next time the app opens on it at once, with the map coming up behind in the same place
-const VISTA = (() => { try { const v = JSON.parse(store.get('vista')); return v && !!v.n === !!window.esNoche?.() && Math.abs(v.a - innerWidth / innerHeight) < .02 ? v : null; } catch { return null; } })();
-let keepP = new THREE.Vector3(), keepAt = 0, keptK = '';
-function keep(t) {
-  if (veiled || mode !== 'free' || sel || still || tween || !laid || world.sdBusy || world.sdStale || world.job || document.body.classList.contains('duck') || hs !== 1 || nk !== +nightNow) { keepAt = t; return; }
-  if (keepP.distanceToSquared(cam.position) > .5) { keepP.copy(cam.position); keepAt = t; return; } if (t - keepAt < 1600) return; const k = [...cam.position.toArray(), ...ctl.target.toArray()].map(Math.round) + '|' + flat2 + tab + nightNow; if (k === keptK) return; keptK = k;
-  const w = Math.min(1100, Math.round(innerWidth * Math.min(1.5, devicePixelRatio || 1))), c = el('canvas'); c.width = w; c.height = Math.round(w * innerHeight / innerWidth); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
-  { const s = el('canvas'); s.width = s.height = 32; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 32, 32); const q = g.getImageData(0, 0, 32, 32).data; let bad = 0; for (let i = 0; i < q.length; i += 4) if (q[i] + q[i + 1] + q[i + 2] < 18) bad++; if (bad > 8) { keptK = ''; keepAt = t; return; } }      // a frame caught half drawn is no use
-  c.toBlob(b => { if (!b) return; const f = new FileReader(); f.onload = () => { store.set('foto2', f.result); store.set('vista', JSON.stringify({ a: innerWidth / innerHeight, p: cam.position.toArray(), t: ctl.target.toArray(), me, flat: flat2, n: nightNow })); }; f.readAsDataURL(b); }, 'image/jpeg', .72);
+// the flat map you see on opening is kept from the time before: your stop from above, without trains, which will no longer be there
+const homeT = new THREE.Vector3(); let homeD = 0, homeMe = '', shotK = '', shotAt = 0;
+function snapshot(t) {
+  const k = homeMe + nightNow + Math.round(innerWidth / innerHeight * 50); if (veiled || intro || tween || mode !== 'free' || sel || still || k === shotK || t - shotAt < 2500 || t - busyAt < 1200) return; shotAt = t;
+  if (!world.sdOk || world.sdBusy || world.sdStale || world.job || !world.patch?.visible || nk !== +nightNow || Math.hypot(ctl.target.x - homeT.x, ctl.target.z - homeT.z) > 160) return;
+  const w = Math.min(1290, Math.round(innerWidth * Math.min(2, devicePixelRatio || 1))), c = el('canvas'), P = cam.position.clone(), Q = cam.quaternion.clone(), T0 = ctl.target.clone(), was = plan2, si = sun.shadow.intensity, ring = youRing.visible; c.width = w; c.height = Math.round(w * innerHeight / innerWidth);
+  plan2 = world.U.uFlat.value = 1; sun.shadow.intensity = 0; trainRoot.visible = youRing.visible = false; ctl.target.copy(homeT); cam.position.copy(homeT).add(offset(homeD, .001, 0)); cam.lookAt(homeT); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); renderer.render(scene, cam); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+  plan2 = world.U.uFlat.value = was; sun.shadow.intensity = si; trainRoot.visible = true; youRing.visible = ring; ctl.target.copy(T0); cam.position.copy(P); cam.quaternion.copy(Q); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); renderer.render(scene, cam);
+  { const s = el('canvas'); s.width = s.height = 32; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 32, 32); const q = g.getImageData(0, 0, 32, 32).data; let bad = 0; for (let i = 0; i < q.length; i += 4) if (q[i] + q[i + 1] + q[i + 2] < 18) bad++; if (bad > 8) return; }      // a frame caught half drawn is no use
+  shotK = k; c.toBlob(b => { if (!b) return; const f = new FileReader(); f.onload = () => { store.set('foto3', f.result); store.set('vista', JSON.stringify({ a: innerWidth / innerHeight, me: homeMe, n: nightNow })); }; f.readAsDataURL(b); }, 'image/jpeg', .8);
 }
 // the picture gives way once everything around is in place, or as soon as the map is touched
-let veiled = true, calmN = 0; const unveil = () => { if (!veiled) return; veiled = false; document.body.classList.remove('veil'); setTimeout(() => $('still')?.remove(), 1000); };
+let veiled = true, calmN = 0; const unveil = () => { if (!veiled) return; veiled = false; document.body.classList.remove('veil'); setTimeout(() => $('still')?.remove(), 1000); const up = () => { if (tween || document.hidden) return void setTimeout(up, 120); if (!intro) return; intro = false; if (mode === 'free' && !sel && !still && !flat2) goMe(1800); }; setTimeout(up, calm ? 0 : 750); };
 let busyAt = 0, odd = 0; for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) addEventListener(e, () => { busyAt = performance.now(); }, { passive: true, capture: true });
 renderer.shadowMap.autoUpdate = false;
 function frame(t) {
@@ -844,7 +846,7 @@ function frame(t) {
   if (reveal.value < 6e4) reveal.value += dt * (calm ? 1e6 : 21000);
   { const n = world.update(ctl.target.x, ctl.target.z, dist, tween ? 5 : 9); if (veiled) { calmN = !n && laid && (dist > 1750 || world.patch?.visible) ? calmN + 1 : 0; if (calmN > 12 || tween) unveil(); } }
   if (odd % ((idle ? 4 : 2) * (dist > 2600 ? 3 : 1)) === 0) renderer.shadowMap.needsUpdate = true;
-  cam.updateMatrixWorld(); renderer.render(scene, cam); keep(t); if (tunnel.a) tunnel.render(renderer, scene, cam, tunO?.g); pins(); drawYou();
+  cam.updateMatrixWorld(); renderer.render(scene, cam); snapshot(t); if (tunnel.a) tunnel.render(renderer, scene, cam, tunO?.g); pins(); drawYou();
   if (t - tu > 1000) {
     tu = t; tick++; if (tick % 20 === 0 && window.esNoche) setNight(esNoche()); const k = hm(c.min); if ($('clock').dataset.k !== k) { $('clock').dataset.k = k; $('clock').innerHTML = k.replace(':', '<i>:</i>'); }
     { const q = !sel && !still && mode === 'free' && !tween && (youHere() ? you : spot(me)), off = q && (Math.hypot(q.p.x - ctl.target.x, q.p.z - ctl.target.z) > 420 || dist0() > 2600); $('home').classList.toggle('on', !!off); const lb = youHere() ? _t('Mi ubicación') : townName(me); if (off && $('home').lastChild.textContent !== lb) $('home').lastChild.textContent = lb; }
@@ -856,7 +858,7 @@ function frame(t) {
 setMode('free'); view(false); syncTrains(clock()); $('board').replaceChildren(); setMe(me, false, false); show('here'); if (FEED) poll(); document.body.classList.add('usable');
 // first pass: whole world at low detail before it shows
 const nextFrame = () => new Promise(r => document.hidden ? setTimeout(r) : requestAnimationFrame(r)); let left = 1; while (left > 0) { left = world.update(18500, 8600, 33000, 13); await nextFrame(); }
-removeEventListener('resize', onSize); resize(); prev = performance.now(); if (VISTA && VISTA.flat === flat2) { ctl.target.fromArray(VISTA.t); cam.position.fromArray(VISTA.p); } else goMe(1); for (let i = 0; i < 3; i++) { camera(.05); shiftView(1); } addEventListener('pointerdown', e => { if (e.target === canvas || $('pins').contains(e.target)) unveil(); }, { capture: true }); setTimeout(unveil, 14000);
+removeEventListener('resize', onSize); resize(); prev = performance.now(); goMe(1); for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 2)); camera(.05); shiftView(1); } homeT.copy(ctl.target); homeD = dist0(); homeMe = me; addEventListener('pointerdown', e => { if (e.target === canvas || $('pins').contains(e.target)) unveil(); }, { capture: true }); setTimeout(unveil, 14000);
 reveal.value = 1e6; frame(prev); renderer.setAnimationLoop(frame); document.body.classList.remove('loading');
 readyAt = performance.now(); let touched = false; addEventListener('pointerdown', () => { touched = true; }, { once: true, capture: true }); const link = (() => { const v = new URLSearchParams(location.search).get('v'); if (!v) return null; if (v.includes('/')) { history.replaceState(null, '', location.pathname); const [line, , dest, town, time, d] = v.split('/').map(q => { try { return decodeURIComponent(q); } catch { return q; } }), m = +time?.slice(0, 2) * 60 + +time?.slice(2), k = plain(town || ''); let best = null; for (const t of [...trainsOn(d), ...busesOn(d)]) if (lineOf(t) === line && rawDest(t).replace(BIOL0, 'Bilbao') === dest) t.s.forEach(q => { const e = Math.abs(q[2] - m) + (plain(name(q[0])) === k || plain(townName(townOf[q[0]])) === k ? 0 : 200); if (!best || e < best[0]) best = [e, t]; }); return best && best[0] < 230 ? [best[1], d] : null; } const d = v.slice(-8), n = v.slice(0, -8), t = [...trainsOn(d), ...busesOn(d)].find(q => String(q.n) === n); history.replaceState(null, '', location.pathname); return t ? [t, d] : null; })();
 setTimeout(() => { if (link) open(...link); else if (!chosen) pick(); else if (!touched && auto) here(true).then(() => { if (!touched) ready(); }); else if (!touched) ready(); }, calm ? 0 : 700);

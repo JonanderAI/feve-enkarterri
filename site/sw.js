@@ -1,5 +1,5 @@
 // Everything the app needs is kept on the phone, so it opens at once and also without coverage.
-const CACHE = 'enkarterri-26', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+const CACHE = 'enkarterri-27', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const CORE = ['./', 'app.js', 'mundo.js', 'sitios.js', 'bocas.js', 'pintor.js', 'gestos.js', 'mapa-v.webp', 'mapa-h.webp', 'mapa-vn.webp', 'mapa-hn.webp', 'tunel.js', 'trenes.js', 'buses.js', 'idioma.js', ...['horarios', 'via', 'terreno', 'mapa', 'buses', 'lejos'].map(f => `data/${f}.json`), 'data/lejos.jpg', 'data/alzado.gz', 'data/puentes.json', 'favicon.svg', 'manifest.webmanifest',
   ...['build/three.module.min.js', 'examples/jsm/controls/MapControls.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js'].map(f => 'https://cdn.jsdelivr.net/npm/three@0.170.0/' + f), 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap'];
 const same = u => new URL(u, registration.scope).href, DAILY = /\/data\/(horarios|buses)\.json$/;
