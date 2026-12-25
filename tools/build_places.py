@@ -72,3 +72,45 @@ for i,j in [(6,6)]:
         if q[0]==1 and abs(q[1]-1661.4)<2:q[:]=[13,q[1],q[2],q[3],6.8,33]
 for (i,j),d in J.items():
     if d:json.dump(d,open(f'{R}{i}_{j}.json','w'),separators=(',',':'))
+# Bilbao: Guggenheim from its surveyed volumes, Arriaga and La Concordia from their plans
+i,j=17,2;L_=tile(i,j)['b'];BL=json.load(open('/tmp/bil.json'))
+def ring(q):
+    X=Z=0;P=[]
+    for t in range(3,3+q[2]*2,2):X+=q[t];Z+=q[t+1];P.append((X/4+i*W,Z/4+j*W))
+    return P
+def simp(p,e):return np.array(Polygon(p).buffer(0).simplify(e).exterior.coords)[:-1]
+G=Polygon(next(p for t,p in BL if t.get('name')=='Bilboko Guggenheim museoa' and len(p)>4)).buffer(0);parts=[];gx,gz=34940,4600
+for q in list(L_):
+    p=Polygon(ring(q)).buffer(0)
+    if p.intersection(G.buffer(1)).area>.8*p.area and q[2]>4 or p.intersection(G).area>.6*G.area:
+        L_.remove(q);c=p.centroid;rm=p.minimum_rotated_rectangle;box=p.area/rm.area>.86;big=p.area>.6*G.area
+        parts.append([11 if big else round(q[0]/10*.98,1),0 if big else (1 if box and p.area<900 else 2)]+[round(float(v),1) for a in simp(ring(q),1.1 if not big else .7) for v in (a[0]-gx,a[1]-gz)])
+put(gx,gz,[15,0,parts]);print('guggenheim',len(parts))
+for name,kind,h in (('Arriaga antzokia',16,15),('Bilbao La Concordia',17,11)):
+    P=Polygon(next(p for t,p in BL if t.get('name')==name and len(p)>4)).buffer(0);c=P.centroid
+    for q in list(L_):
+        p=Polygon(ring(q)).buffer(0)
+        if p.intersection(P).area>.45*min(p.area,P.area):L_.remove(q);print(name,'out',round(p.area),round(P.area))
+    put(c.x,c.y,[kind,0,h,[round(float(v),1) for a in simp(P.exterior.coords,.9) for v in (a[0]-c.x,a[1]-c.y)]])
+json.dump(J[17,2],open(f'{R}17_2.json','w'),separators=(',',':'))
+# garages and passages: where a short tunnel goes in under a house, on the face of the house
+v=json.load(open('/home/claude/feve/data/via.json'));O_=[]
+for q in v['h']:
+    if q[2]!=2:continue
+    pts=[(q[a],q[a+1]) for a in range(3,len(q),3)];l=LineString(pts) if len(pts)>1 else None
+    if l is None or l.length>=80 or l.length<5:continue
+    for e in (0,1):
+        a,b=(pts[0],pts[1]) if e==0 else (pts[-1],pts[-2]);ln=LineString([a]+(pts[1:] if e==0 else pts[-2::-1]))
+        for p,_,_ in houses(a[0],a[1],9):
+            x=ln.intersection(p.exterior)
+            if x.is_empty:
+                continue
+            k=min(getattr(x,'geoms',[x]),key=lambda g:ln.project(g if g.geom_type=='Point' else g.centroid));k=k if k.geom_type=='Point' else k.centroid
+            if ln.project(k)>9:continue
+            C_=list(p.exterior.coords);s=min(range(len(C_)-1),key=lambda n:LineString(C_[n:n+2]).distance(k));A,B=np.array(C_[s]),np.array(C_[s+1]);t=(B-A)/np.hypot(*(B-A));nn=np.array([t[1],-t[0]]);nn=nn if not p.contains(Point(k.x+nn[0]*.4,k.y+nn[1]*.4)) else -nn
+            wd=min(q[0],5.4,np.hypot(*(B-A))-1)
+            if wd>2:O_.append([round(k.x+nn[0]*.05,1),round(k.y+nn[1]*.05,1),round(math.atan2(nn[0],nn[1]),3),round(float(wd),1),2.7 if wd<4.5 else 3.4]);break
+K_=[]
+for o in O_:
+    if all(math.dist(o[:2],k[:2])>3 for k in K_):K_.append(o)
+v['g']=K_;json.dump(v,open('/home/claude/feve/data/via.json','w'),separators=(',',':'),ensure_ascii=False);print('garages',len(K_),K_[:12])

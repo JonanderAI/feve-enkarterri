@@ -19,7 +19,7 @@ function field(q, T, N, kinds, reach) {
     q.tiles.forEach((t, n) => {
       const ox = t.x, oz = t.z, a0 = Math.max(0, Math.round(ox * k)), a1 = Math.min(N, Math.round((ox + W) * k)), b0 = Math.max(0, Math.round(oz * k)), b1 = Math.min(N, Math.round((oz + W) * k)); if (a1 <= a0 || b1 <= b0) return;
       const X = Array.from({ length: b1 - b0 }, () => []), own = kind === 3;
-      for (const r of T[n].c[kind]) {
+      for (const r of kind || !t.cut?.length ? T[n].c[kind] : [...T[n].c[0], ...t.cut]) {
         const Y = own ? new Map() : null;
         for (let i = 0; i + 3 < r.length; i += 2) {
           const x = (r[i] + ox) * k - .5, z = (r[i + 1] + oz) * k - .5, u = (r[i + 2] + ox) * k - .5, v = (r[i + 3] + oz) * k - .5, lo = Math.min(z, v), hi = Math.max(z, v); if (hi < b0 - R || lo > b1 + R) continue;
