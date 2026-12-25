@@ -1,15 +1,15 @@
-// Keeps the last good copy, so the timetable still opens without coverage. The network always goes first.
-const CACHE = 'enkarterri-25', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+// Everything the app needs is kept on the phone, so it opens at once and also without coverage.
+const CACHE = 'enkarterri-26', LIBS = /^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const CORE = ['./', 'app.js', 'mundo.js', 'sitios.js', 'bocas.js', 'pintor.js', 'gestos.js', 'mapa-v.webp', 'mapa-h.webp', 'mapa-vn.webp', 'mapa-hn.webp', 'tunel.js', 'trenes.js', 'buses.js', 'idioma.js', ...['horarios', 'via', 'terreno', 'mapa', 'buses', 'lejos'].map(f => `data/${f}.json`), 'data/lejos.jpg', 'data/alzado.gz', 'data/puentes.json', 'favicon.svg', 'manifest.webmanifest',
   ...['build/three.module.min.js', 'examples/jsm/controls/MapControls.js', 'examples/jsm/controls/OrbitControls.js', 'examples/jsm/environments/RoomEnvironment.js'].map(f => 'https://cdn.jsdelivr.net/npm/three@0.170.0/' + f), 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap'];
-addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.match(u).then(h => h || c.add(u)).catch(() => { }))))); });
+const same = u => new URL(u, registration.scope).href, DAILY = /\/data\/(horarios|buses)\.json$/;
+// a version is taken whole and only then goes into use; from there everything opens from the phone, with no waiting for the network
+addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(async c => { const L = [...CORE]; const one = async () => { while (L.length) { const u = L.shift(); try { const r = await fetch(u, LIBS.test(u) ? { signal: AbortSignal.timeout(20000) } : { cache: 'no-cache' }); if (r.ok) await c.put(same(u), r); else if (/\.js$|^\.\/$/.test(u)) throw new Error(u); } catch (x) { if (!LIBS.test(u) && /\.js$|^\.\/$/.test(u)) throw x; } } }; await Promise.all([one(), one(), one(), one()]); })); });
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => clients.claim())));
 addEventListener('fetch', e => {
-  const r = e.request, u = new URL(r.url); if (r.method !== 'GET') return;
-  if (LIBS.test(r.url)) { e.respondWith(caches.match(r).then(h => h || fetch(r).then(q => { if (q.ok) { const k = q.clone(); caches.open(CACHE).then(c => c.put(r, k)); } return q; }))); return; }
-  if (u.origin !== location.origin || u.pathname.endsWith('/live.json')) return;
-  const key = r.mode === 'navigate' && !u.pathname.includes('/horarios/') ? './' : u.origin + u.pathname;
-  e.respondWith(fetch(r.mode === 'navigate' ? r.url : r, { cache: 'no-cache' }).then(q => { if (q.ok) { const k = q.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(key, k))); } return q; }).catch(() => caches.match(key).then(h => h || Response.error())));
+  const r = e.request, u = new URL(r.url); if (r.method !== 'GET') return; const lib = LIBS.test(r.url); if (!lib && (u.origin !== location.origin || u.pathname.endsWith('/live.json') || u.pathname.includes('/horarios/') || u.pathname.endsWith('/sw.js'))) return;
+  const key = lib ? r.url : r.mode === 'navigate' ? same('./') : u.origin + u.pathname, net = () => fetch(r.mode === 'navigate' ? r.url : r, lib ? {} : { cache: 'no-cache' }).then(async q => { if (q.ok && q.status === 200) await caches.open(CACHE).then(c => c.put(key, q.clone())).catch(() => { }); return q; });
+  e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(h => { if (!h) return net(); if (DAILY.test(u.pathname)) e.waitUntil(net().catch(() => { })); return h; }));      // timetables: today's copy now, the new one for the next time
 });
 // notices of saved trips
 addEventListener('push', e => { let m = {}; try { m = e.data.json(); } catch { } e.waitUntil(registration.showNotification(m.title || 'Transporte Enkarterri', { body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icono-180.png', badge: 'insignia-96.png', data: { url: m.url || './' } })); });

@@ -60,6 +60,7 @@ export function decide(w, p, d, now, st, lang = 'es') {
   return null;
 }
 
+const valid = sub => { let u; try { u = new URL(sub?.endpoint); } catch { return false; } return u.protocol === 'https:' && HOSTS.test(u.hostname) && u.href.length <= 1000 && !!sub.keys?.p256dh && !!sub.keys?.auth && String(sub.keys.p256dh).length <= 120 && String(sub.keys.auth).length <= 60; };
 const low = v => v[0].toLowerCase() + v.slice(1);
 const clean = w => { const s = (v, n) => String(v ?? '').replace(/[<>\n]/g, '').slice(0, n), i = (v, a, b) => Math.max(a, Math.min(b, Math.round(Number(v)) || 0)); return { id: s(w.id, 24), k: w.k === 'tren' ? 'tren' : 'bus', line: s(w.line, 8), dest: s(w.dest, 50), town: s(w.town, 50), last: s(w.last, 12), stops: (Array.isArray(w.stops) ? w.stops : []).slice(0, 40).map(x => s(x, 12)), at: Math.max(0, Math.min(1800, Number(w.at) || 0)), days: i(w.days, 0, 127), lead: i(w.lead, 0, 60), late: !!w.late, cut: !!w.cut }; };
 
@@ -69,15 +70,18 @@ export class Avisos extends DurableObject {
   async publicKey() { const k = await this.keys(); return b64(cat(new Uint8Array([4]), un64(k.x), un64(k.y))); }
   async nameOf(sub) { return 's:' + b64(await crypto.subtle.digest('SHA-256', enc.encode(sub.endpoint))); }
   async save(sub, lang, watches) {
-    let u; try { u = new URL(sub?.endpoint); } catch { return 'Bad subscription'; } if (u.protocol !== 'https:' || !HOSTS.test(u.hostname) || u.href.length > 1000 || !sub.keys?.p256dh || !sub.keys?.auth || String(sub.keys.p256dh).length > 120 || String(sub.keys.auth).length > 60) return 'Bad subscription';
+    if (!valid(sub)) return 'Bad subscription';
     const key = await this.nameOf(sub), L = (Array.isArray(watches) ? watches : []).slice(0, 20).map(clean).filter(w => w.id && w.stops.length && w.days); if (!L.length) { await this.ctx.storage.delete(key); return null; }
     if (!await this.ctx.storage.get(key) && (await this.ctx.storage.list({ prefix: 's:', limit: 501 })).size > 500) return 'Full';
     await this.ctx.storage.put(key, { sub: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, lang: lang === 'eu' ? 'eu' : 'es', L }); await this.ctx.storage.delete('plan'); await this.ctx.storage.setAlarm(Date.now() + 1500); return null;
   }
-  async test(sub) { const v = await this.ctx.storage.get(await this.nameOf(sub)); if (!v) return 'Unknown'; if (Date.now() - (v.tested || 0) < 10000) return 'Slow down'; v.tested = Date.now(); await this.ctx.storage.put(await this.nameOf(sub), v); const t = T[v.lang]; return await this.send(v.sub, { title: t.test, body: t.testB, tag: 'test', url: './' }) ? null : 'Not delivered'; }
+  async test(sub) {
+    if (!valid(sub)) return 'Bad subscription'; const key = await this.nameOf(sub), v = await this.ctx.storage.get(key), at = this.tried ||= new Map(); if (Date.now() - (at.get(key) || 0) < 5000) return 'Slow down'; if (at.size > 500) at.clear(); at.set(key, Date.now());
+    const t = T[v?.lang] || T.es, r = await this.send(v?.sub || sub, { title: t.test, body: t.testB, tag: 'test', url: './' }); return r === true ? null : `Not delivered ${r}`;
+  }
   async send(sub, msg) {
     const r = await fetch(sub.endpoint, { method: 'POST', headers: { authorization: await sign(await this.keys(), sub.endpoint), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '900', urgency: 'high' }, body: await seal(sub, JSON.stringify(msg)) });
-    if (r.status === 404 || r.status === 410) await this.ctx.storage.delete(await this.nameOf(sub)); return r.ok;
+    if (r.status === 404 || r.status === 410) await this.ctx.storage.delete(await this.nameOf(sub)); return r.ok || `${r.status} ${(await r.text().catch(() => '')).slice(0, 120)}`;
   }
   async today(day, dow) {
     const old = await this.ctx.storage.get('plan'), said = await this.ctx.storage.get('said') || {}; if (old?.day === day) return old; const get = f => fetch(`${SITE}data/${f}.json`, { cf: { cacheTtl: 600 } }).then(r => { if (!r.ok) throw new Error(f); return r.json(); }), [H, B] = await Promise.all([get('horarios'), get('buses')]);
@@ -89,7 +93,7 @@ export class Avisos extends DurableObject {
     try {
       const plan = await this.today(day, dow), said = await this.ctx.storage.get('said') || { day }, open = plan.P.filter(x => !said[x.k + x.w]?.done && x.p.m > min - 90), near = open.filter(x => x.p.m - min < 95);
       if (near.length) {
-        const data = await live(); for (const x of near) { const v = await this.ctx.storage.get(x.k), w = v?.L.find(q => q.id === x.w); if (!w) continue; const st = said[x.k + x.w] ||= {}, msg = decide(w, x.p, delay(w, x.p, data, min), min, st, v.lang); if (msg) await this.send(v.sub, msg).catch(() => { }); }
+        const data = await live().catch(() => ({ trains: [], cancelled: [], buses: [] })); for (const x of near) { const v = await this.ctx.storage.get(x.k), w = v?.L.find(q => q.id === x.w); if (!w) continue; const st = said[x.k + x.w] ||= {}, msg = decide(w, x.p, delay(w, x.p, data, min), min, st, v.lang); if (msg) await this.send(v.sub, msg).catch(() => { }); }
         await this.ctx.storage.put('said', said);
       } else if (open.length) next = Math.max(60, (Math.min(...open.map(x => x.p.m)) - 94 - min) * 60);
       else next = (1445 - min) * 60; if (!(await this.ctx.storage.list({ prefix: 's:', limit: 1 })).size) return;
