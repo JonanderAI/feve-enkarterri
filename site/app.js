@@ -201,7 +201,8 @@ function syncTrains(c) {
 function sign(co) { const em = el('em'), tx = el('span', 'tx'), lb = el('span', 'lb'); lb.append(el('span', 'nm'), el('span', 'sb')); tx.append(lb); em.append(el('span', 'mk')); if (co) em.append(el('span', 'mk co')); em.append(tx); return em; }
 // within a town its own name is left out: "Sodupe (Herriko Enparantza)" is "Herriko Enparantza"
 const nickMemo = {}, nick = s => nickMemo[s] ??= (() => { const cut = k => { const m = /^(.+?) \((.+)\)$/.exec(name(k)); return !m ? name(k) : m[1] === townName(k in townOf ? townOf[k] : k) ? m[2] : m[1]; }, c = cut(s); return idsOf(s).some(k => k !== s && name(k) !== name(s) && cut(k) === c) ? name(s) : c; })();
-let mins = new Map(), minsAt = 0, minsMe = '';
+let closeBy = false, mins = new Map(),      // from afar a stop is just its name; its minutes come with the zoom
+  minsAt = 0, minsMe = '';
 function countDown(c) {
   const I = new Set(idsOf(me)); mins = new Map(); minsAt = performance.now(); minsMe = me + kinds;
   for (const t of [...trainsOn(c.day), ...busesOn(c.day)]) if (!gone.has(t.n) && kindOn(t)) t.s.forEach((q, i) => { if (i === t.s.length - 1 || !I.has(q[0])) return; const L = live.get(t.n + c.day); if (hasPassed(L, i)) return; const n = q[2] + (L?.gps ? drift(L.late, q[2], L.m0) : Math.max(0, rt.get(t.n) || 0)) - c.min; if (n < -.35 || n > 59.4) return; const o = mins.get(q[0]); if (!o || o.n > n) mins.set(q[0], { n, k: t.color }); });
@@ -254,7 +255,7 @@ function pins() {
     const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + .4, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far; o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); o.open = false; continue; }
     const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o); cars.push([o, q[0], q[1] - (far ? 0 : (o.id === sel ? 17 : 13) + 10), !far]);
   }
-  const addStop = (s, el, q, key) => { const up = el.classList.contains('dot') ? 0 : (el.classList.contains('low') ? s.l === 'p' ? 19 : 21 : 17) * 1.571; marks.push([s, el, q[0], q[1] - up, key, up]); }, near2 = dist < 900; if (performance.now() - minsAt > 4000 || minsMe !== me + kinds) countDown(clock());
+  const addStop = (s, el, q, key) => { const up = el.classList.contains('dot') ? 0 : (el.classList.contains('low') ? s.l === 'p' ? 19 : 21 : 17) * 1.571; marks.push([s, el, q[0], q[1] - up, key, up]); }, near2 = closeBy = dist < (closeBy ? 860 : 800); if (performance.now() - minsAt > 4000 || minsMe !== me + kinds) countDown(clock());
   for (const s of byMe()) {
     const far = s.p.distanceTo(cam.position), mine = s.s === me, q = !(nextS && s.s !== nextS) && !inTun && far < (mine ? 2e5 : [60000, 34000, 19000, 10000][s.rank]) && project(s.p, 1.5); if (!q) { s.b.classList.add('off'); s.open = false; continue; }
     s.b.classList.toggle('dot', wide && !mine); s.b.classList.toggle('me', mine); s.co = null; addStop(s, s.b, q, mine ? 0 : pn.includes(s.s) || nextS ? 1 : 4);
@@ -269,7 +270,7 @@ function pins() {
     const st = !near2 && s.s !== only && marks.find(m => m[0].l !== 'p' && townOf[m[0].s] === townOf[s.s] && Math.hypot(m[2] - q[0], m[3] + m[5] - q[1]) < 46); if (st) { (st[0].co ||= []).push(s.s); s.b.classList.add('off'); s.open = false; continue; }
     addStop(s, s.b, q, mineB || s.s === only ? 0 : pn.includes(s.s) ? 1 : 5);
   }
-  for (const [s, b] of marks) { b.classList.toggle('duo', !!s.co); const same = s.l === 'p' && !s.dir ? idsOf(s.s).filter(k => name(k) === name(s.s)) : [s.s]; signText(s, b, s.co ? [same, s.co] : [same], wide); }
+  for (const [s, b] of marks) { b.classList.toggle('duo', !!s.co); const same = s.l === 'p' && !s.dir ? idsOf(s.s).filter(k => name(k) === name(s.s)) : [s.s]; signText(s, b, s.co ? [same, s.co] : [same], !near2 && s.s !== only); }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
   const now = performance.now(), key = sel + mode + me + kinds + cars.length + marks.length; if (now - laidAt > 200 || key !== laidKey) { laidAt = now; laidKey = key; arrange(cars, marks, wide); }
   const held = new Set(cars.filter(([o]) => o.halt && plan.get(o) > 0).map(([o]) => o.halt));
