@@ -77,7 +77,7 @@ def page(path, title, desc, h1, body, crumbs):
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{BASE}{path}"><meta name="robots" content="index,follow,max-image-preview:large"><meta name="theme-color" content="#eef1f5">
-<meta property="og:type" content="website"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Transporte Enkarterri"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:url" content="{BASE}{path}"><meta property="og:image" content="{BASE}portada.jpg?v=2"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:locale" content="es_ES"><meta property="og:site_name" content="Transporte Enkarterri"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:url" content="{BASE}{path}"><meta property="og:image" content="{BASE}portada.jpg?v=3"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{up}favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="{up}icono-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700;800&display=swap">
 <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>
