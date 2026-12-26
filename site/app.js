@@ -254,7 +254,7 @@ function pins() {
     const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + .4, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far; o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); o.open = false; continue; }
     const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o); cars.push([o, q[0], q[1] - (far ? 0 : (o.id === sel ? 17 : 13) + 10), !far]);
   }
-  const addStop = (s, el, q, key) => { const up = el.classList.contains('dot') ? 0 : s.l === 'p' ? 21 : 27; marks.push([s, el, q[0], q[1] - up, key, up]); }, near2 = dist < 900; if (performance.now() - minsAt > 4000 || minsMe !== me + kinds) countDown(clock());
+  const addStop = (s, el, q, key) => { const up = el.classList.contains('dot') ? 0 : (el.classList.contains('low') ? s.l === 'p' ? 19 : 21 : 17) * 1.571; marks.push([s, el, q[0], q[1] - up, key, up]); }, near2 = dist < 900; if (performance.now() - minsAt > 4000 || minsMe !== me + kinds) countDown(clock());
   for (const s of byMe()) {
     const far = s.p.distanceTo(cam.position), mine = s.s === me, q = !(nextS && s.s !== nextS) && !inTun && far < (mine ? 2e5 : [60000, 34000, 19000, 10000][s.rank]) && project(s.p, 1.5); if (!q) { s.b.classList.add('off'); s.open = false; continue; }
     s.b.classList.toggle('dot', wide && !mine); s.b.classList.toggle('me', mine); s.co = null; addStop(s, s.b, q, mine ? 0 : pn.includes(s.s) || nextS ? 1 : 4);
@@ -276,7 +276,7 @@ function pins() {
   for (const [o, x, y] of cars) { const st = plan.get(o) || 0, c = o.pin.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); c.toggle('mid', st === 3); o.pin.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
   for (const [s, b, x, y, , up] of marks) { const st = held.has(s.s) ? -1 : plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); c.toggle('slim', !!s.slim); b.style.transform = `translate(${x.toFixed(1)}px,${(y + up).toFixed(1)}px)`; }
 }
-const span = m => { const L = m[0].lab; if (L?.k !== m[0].tk) m[1].classList.remove('slim'); return measure(m[0], m[0].tk, m[1], '.tx') + (m[0].co ? 10 : 4); };
+const span = m => { const L = m[0].lab; if (L?.k !== m[0].tk) m[1].classList.remove('slim'); return measure(m[0], m[0].tk, m[1], '.tx') + 16; };
 function arrange(cars, marks, wide) {
   const old = plan, boxes = [], next = plan = new Map(), top = mobile.matches ? [innerWidth / 2, 28, innerWidth, 60] : [200, 34, 400, 60], low = mobile.matches ? innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--sh-h')) || 300) : innerHeight;
   const tall = o => o.halt ? 40 : o.id === sel ? 34 : 28;
@@ -291,15 +291,15 @@ function arrange(cars, marks, wide) {
   const car = g => tryOpen(g.o, g.x, g.y, measure(g.o, g.o.tk, g.o.pin, '.txt'), tall(g.o), g.near && g.L.length === 1);
   for (const m of marks) if (m[0].dir && m[4] > 1 && m[3] < low) boxes.push([m[2], m[3], 22, 22, m[0]]);      // both sides of the road keep their place
   // whoever stands at your stop speaks for it, instead of being covered by its label
-  for (const m of marks) if (m[4] === 0) { const g = G.find(g => g.o.halt === m[0].s && g.near && g.L.length === 1); if (g && car(g)) { next.set(m[0], -1); continue; } const w = span(m), W1 = w + 34; m[0].slim = false; const right = m[2] + W1 < innerWidth && !(m[2] - W1 > 0 && marks.some(n => n !== m && n[2] > m[2] && n[2] - m[2] < W1 + 6 && Math.abs(n[3] - m[3]) < (m[0].dir ? 40 : 30)) || m[2] - W1 > 0 && G.some(g => g.x > m[2] + 14 && g.x - m[2] < W1 + 12 && Math.abs(g.y - m[3]) < 32)); next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, m[0].dir ? 46 : 36, m[0]]); }
+  for (const m of marks) if (m[4] === 0) { const g = G.find(g => g.o.halt === m[0].s && g.near && g.L.length === 1); if (g && car(g)) { next.set(m[0], -1); continue; } const w = span(m), W1 = w + 36; m[0].slim = false; const right = m[2] + W1 < innerWidth && !(m[2] - W1 > 0 && marks.some(n => n !== m && n[2] > m[2] && n[2] - m[2] < W1 + 6 && Math.abs(n[3] - m[3]) < (m[0].dir ? 40 : 30)) || m[2] - W1 > 0 && G.some(g => g.x > m[2] + 14 && g.x - m[2] < W1 + 12 && Math.abs(g.y - m[3]) < 32)); next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, 50, m[0]]); }
   G.sort((a, b) => (nextEta.get(a.o.id) ?? 1e3) - (nextEta.get(b.o.id) ?? 1e3)); for (const g of G) if (g.o.id === sel && !next.has(g.o)) car(g);
   let n = 0; for (const g of G) if (g.o.id !== sel && nextIds.has(g.o.id) && g.L.length === 1 && !next.has(g.o)) { if (n < (wide ? 5 : 9)) n += car(g); else next.set(g.o, 0); }
-  const openMark = m => { m[0].slim = false; tryOpen(m[0], m[2], m[3], span(m), m[1].classList.contains('low') ? 34 : 24); }, away = m => { const n = marks.find(n => n !== m && Math.hypot(n[2] - m[2], n[3] - m[3]) < 90); return n && n[2] > m[2] ? [2, 1] : [1, 2]; };
+  const openMark = m => { m[0].slim = false; tryOpen(m[0], m[2], m[3], span(m), m[1].classList.contains('low') ? 44 : 36); }, away = m => { const n = marks.find(n => n !== m && Math.hypot(n[2] - m[2], n[3] - m[3]) < 90); return n && n[2] > m[2] ? [2, 1] : [1, 2]; };
   for (const m of marks) if (m[4] === 1) { boxes.push([m[2], m[3], 24, 24, m[0]]); openMark(m); }
   for (const g of G) if (!next.has(g.o)) { if (g.L.length > 1 || wide) next.set(g.o, 0); else car(g); }
   const seen = new Set(); for (const m of marks) if (m[4] > 1) { const nm = name(m[0].s), dup = !m[0].dir && [...seen].some(v => v[0] === nm && Math.hypot(v[1] - m[2], v[2] - m[3]) < 130); if (dup || m[3] > low || !free([m[2], m[3], 20, 20, m[0]], m[0])) { next.set(m[0], -1); continue; } seen.add([nm, m[2], m[3]]); boxes.push([m[2], m[3], 22, 22, m[0]]); openMark(m); }
   // no room for the name: the minutes alone, on the side away from its neighbour
-  for (const m of marks) if (m[4] && next.get(m[0]) === 0) { const k = m[1].querySelectorAll('.mn').length; m[0].slim = !!k && tryOpen(m[0], m[2], m[3], 46 * k, 20, false, away(m)); }
+  for (const m of marks) if (m[4] && next.get(m[0]) === 0) { const k = m[1].querySelectorAll('.mn').length; m[0].slim = !!k && tryOpen(m[0], m[2], m[3], 46 * k + 6, 32, false, away(m)); }
 }
 
 // ---------- camera
