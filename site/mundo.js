@@ -6,7 +6,8 @@ import { mouth, fade } from './bocas.js';
 const RW = [1.6, 3.4, 5.6, 7, 8.4, 9.4, 5.8];
 
 export const W = 2048;
-export const RELIEF = 1.5;                       // heights are drawn taller than they are, so the valleys read from far away
+export const RELIEF = 1;                         // heights as they really are
+const BAKED = RELIEF / 1.5;                       // roads, bridges and earthworks were worked out on a ground half as high again
 const PAL = {
   gris: { plain: true, land: '#e3e7e8', urban: '#e3e7e8', water: '#9fcbe8', road: '#c3cad2', main: '#bfc6cf', big: '#b9c1cb', walk: '#eae8e3', casing: '#f4f5f6', gold: '#f4f5f6', path: '#d2d6da', dash: '#ffffff', bank: '', wall: ['#f6f5f2', '#f1f0ed', '#f9f8f6'], shed: ['#efeeeb'], flat: ['#f3f2ef', '#eeedea'], tile: ['#e9e6e1', '#e3e1dd', '#eeebe6'], wood: '#cfe0c9', tree: (k, r) => [.36 + r() * .06, .07 + r() * .05, .77 + r() * .09] },
 };
@@ -33,7 +34,8 @@ export class World {
     Object.assign(this, { scene, map: data.mapa, bld: {} });
     const t = data.terreno;
     this.x0 = t.x0; this.y0 = t.y0; this.nx = t.nx; this.ny = t.ny;
-    this.via = data.via; const up = a => cum(a).map(v => v * RELIEF); this.coarse = t.c.map(up); this.wet = {}; this.mask = t.m.map(cum); this.style = 'gris'; this.fogMix = { value: new THREE.Color() };
+    this.via = data.via; for (const q of this.via.b) for (let i = 3; i < q.length; i += 3) q[i] *= BAKED; for (const q of this.via.h) for (let i = 5; i < q.length; i += 3) q[i] *= BAKED; for (const q of this.via.q) q[2] *= BAKED; for (const t of Object.values(this.map)) { for (const q of t.q || []) { q[2] *= BAKED; q[5] *= BAKED; } for (const q of t.y || []) if (q) for (let i = 0; i < q.length; i++) q[i] *= BAKED; }
+    const up = a => cum(a).map(v => v * RELIEF); this.coarse = t.c.map(up); this.wet = {}; this.mask = t.m.map(cum); this.style = 'gris'; this.fogMix = { value: new THREE.Color() };
     this.U = { uN: { value: 0 }, uFlat: { value: 0 }, fm: this.fogMix, hi: { value: null }, hiR: { value: new THREE.Vector4(0, 0, 1, 0) }, sd: { value: null }, sd2: { value: null }, pR: { value: new THREE.Vector4(0, 0, 0, 0) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) }, cutD: { value: new THREE.Vector2(1, 0) }, uT: { value: 0 } };
     this.makeFloor();
     this.fine = {}; // a 16 m survey per tile, each point stored as what its left and upper neighbours do not foretell
@@ -132,7 +134,7 @@ if(vColor.b-vColor.r<.2){vec3 nw=normalize(texture2D(normalMap,vNormalMapUv).xyz
   // the earthworks of every tile, worked out beforehand (alzado.gz): second differences in steps of 5 cm, low bytes and then high ones
   known(buf) {
     const b = new Uint8Array(buf), K = Object.keys(this.fine).sort(), n = 257 * 257, up = this.up ||= {}; if (b.length !== K.length * n * 2) return;
-    K.forEach((k, t) => { let m = null; Object.defineProperty(up, k, { configurable: true, enumerable: true, get() { if (!m) { m = new Float32Array(n); const o = t * n * 2, col = new Int32Array(257); for (let j = 0, i = 0; j < 257; j++) { let a = 0; for (let x = 0; x < 257; x++, i++) { const z = b[o + i] | b[o + n + i] << 8; a += z >> 1 ^ -(z & 1); m[i] = (col[x] += a) / 20; } } } return m; } }); });
+    K.forEach((k, t) => { let m = null; Object.defineProperty(up, k, { configurable: true, enumerable: true, get() { if (!m) { m = new Float32Array(n); const o = t * n * 2, col = new Int32Array(257); for (let j = 0, i = 0; j < 257; j++) { let a = 0; for (let x = 0; x < 257; x++, i++) { const z = b[o + i] | b[o + n + i] << 8; a += z >> 1 ^ -(z & 1); m[i] = (col[x] += a) / 20 * BAKED; } } } return m; } }); });
   }
   liftGrid(i, j, k) {
     const L = this.grade?.[k] || [], rs = [], river = (this.map[k]?.w || []).length; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const mm = this.map[(i + a) + ',' + (j + b)]; (mm?.r || []).forEach((q, qi) => { if (!q[0]) return; const yy = mm.y?.[qi]; if (!a && !b) { rs.push([q, 0, 0, yy]); return; } for (let n = 1; n < q.length; n += 2) { const x = q[n] + a * W, z = q[n + 1] + b * W; if (x > -170 && z > -170 && x < W + 170 && z < W + 170) { rs.push([q, a * W, b * W, yy]); break; } } }); } if (!L.length && !rs.length && !river) return false; const o = new Float32Array(257 * 257), w = new Float32Array(257 * 257), ox = i * W, oz = j * W;
@@ -702,6 +704,7 @@ async function decks(world, G) {
   const BR = await fetch(new URL('data/puentes.json', document.baseURI)).then(r => r.ok ? r.json() : { d: [] }).catch(() => ({ d: [] }));
   world.via.b.forEach((q, id) => { const n = (q.length - 1) / 3, at = i => [q[1 + i * 3] / 20, q[2 + i * 3] / 20, q[3 + i * 3] / 20 + .05]; for (let i = 0; i < n - 1; i++) { const a = at(i), b = at(i + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (let u = 0; u < 1; u += .34) { const x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u; (H[Math.floor(x / 16) + ',' + Math.floor(z / 16)] ||= []).push([x, z, a[2] + (b[2] - a[2]) * u, q[0], (b[0] - a[0]) / l, (b[1] - a[1]) / l, 1, 1e5 + id]); } } });
   for (const b of BR.d) {
+    for (let i = 2; i < b.v.length; i += 3) b.v[i] *= BAKED; for (const q of b.m) for (let i = 2; i < q.length; i += 3) q[i] *= BAKED;
     await breathe(); const n = b.v.length / 3, V = new Float32Array(n * 3); { let x = 0, z = 0, y = 0; for (let i = 0; i < n; i++) { V[i * 3] = (x += b.v[i * 3]) / 20; V[i * 3 + 1] = (y += b.v[i * 3 + 2]) / 20 + .05; V[i * 3 + 2] = (z += b.v[i * 3 + 1]) / 20; } }
     const m = cells[Math.floor(V[0] / 700) + ',' + Math.floor(V[2] / 700)] ||= { p: [], c: [], i: [] }, road = C.r ||= col('#bfc6cf'), T = b.t, put = (x, y, z, c) => { m.p.push(x, y, z); m.c.push(...c); return m.p.length / 3 - 1; };
     const o0 = m.p.length / 3; for (let i = 0; i < n; i++) put(V[i * 3], V[i * 3 + 1], V[i * 3 + 2], road); const o1 = m.p.length / 3; for (let i = 0; i < n; i++) put(V[i * 3], V[i * 3 + 1] - 1.1, V[i * 3 + 2], C.slab);
@@ -828,7 +831,7 @@ export async function buildRailway(world, tracks, split, names, via, under) {
     const cos = tx * fx + tz * fz, sgn = tx * fz - tz * fx > 0 ? 1 : -1, lay = (o, u, up) => { const c = u * H / sn + o * cos / sn * sgn, X = x + tx * c + tz * o, Z = z + tz * c - tx * o; return [X, Math.max(y + up + .13, world.hm(X, Z) + up + .03), Z]; }, across = (P, J, o0, o1, up) => { let g = -1; for (let u = -1; u < 1.01; u += .25) g = strip(P, J, g, [lay(o0, u, up), lay(o1, u, up)]); };
     for (const [o0, o1] of [[-1.35, -.63], [-.41, .41], [.63, 1.35]]) across(rp, ri, o0, o1, .02); for (const o of [-.52, .52]) across(gp, gi, o - .06, o + .06, .05);
     for (const s of [-1, 1]) {
-      const st = flat + 2.6, u = st * s, side = -s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) { const [X, Z, ux, uz] = pt(v); g = strip(sp, si, g, [[X + uz * o0, top(v) + .05, Z - ux * o0], [X + uz * o1, top(v) + .05, Z - ux * o1]]); } }, [bx, bz, vx, vz] = pt(u); line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
+      const st = flat + 2.6, u = st * s, side = s, line = (u0, u1, o0, o1) => { let g = -1; for (const v of [u0, u1]) { const [X, Z, ux, uz] = pt(v); g = strip(sp, si, g, [[X + uz * o0, top(v) + .05, Z - ux * o0], [X + uz * o1, top(v) + .05, Z - ux * o1]]); } }, [bx, bz, vx, vz] = pt(u); line(u + s * .9, u + s * 1.25, side > 0 ? .15 : -H + .25, side > 0 ? H - .25 : -.15);
       const o = side * (H + 1.05), px = bx + vz * o, pz = bz - vx * o, g = world.hm(px, pz), py = Math.max(g, top(u) - .5), e = new THREE.Group(), P = (W, T, L, m, X, Y, Z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(W, T, L), m); b.position.set(X, Y, Z); b.rotation.z = rz; b.castShadow = true; e.add(b); };
       P(.42, 1.15 + py - g, .42, M.platform, 0, .57 - (py - g) / 2, 0); P(.09, 2.7, .09, M.pole, .5 * side, 1.35, 0); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, .52); P(.95, .1, .04, M.sig, .5 * side, 2.55, 0, -.52); P(.62, .26, .1, M.dark, .5 * side, 1.95, 0);
       e.position.set(px, py, pz); e.rotation.y = Math.atan2(vx, vz); G.add(e); arms.push({ x: px, y: py + 1.02, z: pz, r: Math.atan2(-vz * side, vx * side), len: w + 1.3, l, d, u: 0 });

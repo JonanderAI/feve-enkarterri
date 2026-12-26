@@ -197,8 +197,22 @@ function syncTrains(c) {
 }
 
 // ---------- pins
+// a stop is a mark on its exact spot, with the name written straight on the map and, in your town, the minutes left
+function sign(co) { const em = el('em'), tx = el('span', 'tx'), lb = el('span', 'lb'); lb.append(el('span', 'nm'), el('span', 'sb')); tx.append(lb); em.append(el('span', 'mk')); if (co) em.append(el('span', 'mk co')); em.append(tx); return em; }
+// within a town its own name is left out: "Sodupe (Herriko Enparantza)" is "Herriko Enparantza"
+const nickMemo = {}, nick = s => nickMemo[s] ??= (() => { const cut = k => { const m = /^(.+?) \((.+)\)$/.exec(name(k)); return !m ? name(k) : m[1] === townName(k in townOf ? townOf[k] : k) ? m[2] : m[1]; }, c = cut(s); return idsOf(s).some(k => k !== s && name(k) !== name(s) && cut(k) === c) ? name(s) : c; })();
+let mins = new Map(), minsAt = 0, minsMe = '';
+function countDown(c) {
+  const I = new Set(idsOf(me)); mins = new Map(); minsAt = performance.now(); minsMe = me + kinds;
+  for (const t of [...trainsOn(c.day), ...busesOn(c.day)]) if (!gone.has(t.n) && kindOn(t)) t.s.forEach((q, i) => { if (i === t.s.length - 1 || !I.has(q[0])) return; const L = live.get(t.n + c.day); if (hasPassed(L, i)) return; const n = q[2] + (L?.gps ? drift(L.late, q[2], L.m0) : Math.max(0, rt.get(t.n) || 0)) - c.min; if (n < -.35 || n > 59.4) return; const o = mins.get(q[0]); if (!o || o.n > n) mins.set(q[0], { n, k: t.color }); });
+}
+function signText(s, b, L, big) {
+  const M = big ? [] : L.map(ids => ids.map(k => mins.get(k)).filter(Boolean).sort((a, c) => a.n - c.n)[0]).filter(Boolean), w = M.map(m => m.n < .7 ? _t('ahora') : Math.round(m.n) + ' min'), nm = s.l === 'p' && !s.mineB ? nick(s.s) : name(s.s), k = nm + '|' + w + '|' + M.map(m => m.k) + !!s.dir + !!s.co; if (s.tk === k) return; s.tk = k;
+  const sb = b.querySelector('.sb'); b.classList.toggle('low', !!M.length || !!s.dir); b.querySelector('.nm').textContent = nm; sb.querySelectorAll('.mn').forEach(e => e.remove()); M.forEach((m, i) => { const e = el('span', 'mn', w[i]); e.style.setProperty('--k', m.k); sb.append(e); });
+}
+const openTown = s => { allStops(); if (townOf[s.s] !== me) setMe(townOf[s.s], false); show('here'); buzz(); draw(); if (mode !== 'free') setMode('free'); fly(s.p, 640, .8, yawNow(), 1100); };
 const stations = [...new Set([...H.B, ...H.S.slice(0, H.S.indexOf('05497') + 1)])].map((s, i) => {
-  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st off'); const em = el('em', '', name(s)); b.append(em, el('i')); b.classList.toggle('two', !!towns.get(townOf[s])?.bus); b.onclick = () => openStop(stations.find(q => q.s === s)); $('pins').append(b);
+  const l = stopD.B[s] != null ? 'B' : 'S', p = tracks[l].at(stopD[l][s]).clone(), b = el('button', 'st off'); b.append(sign(true)); b.setAttribute('aria-label', name(s)); b.onclick = () => { const q = stations.find(q => q.s === s); q.co ? openTown(q) : openStop(q); }; $('pins').append(b);
   const rank = { '05451': 0, '05467': 0, '05483': 0, '05497': 0, '05473': 1, '05457': 1, '05485': 1, '05471': 2, '05475': 2, '05487': 2, '05463': 2 }[s] ?? 3;
   const n = tracks[l].at(stopD[l][s] + 40); return { s, l, d: stopD[l][s], p: p.clone(), b, rank, yaw: Math.atan2(n.x - p.x, n.z - p.z) };
 }).sort((a, b) => a.rank - b.rank), byMe = () => [...stations].sort((a, b) => (b.s === me) - (a.s === me));
@@ -240,25 +254,29 @@ function pins() {
     const e = o.pos.distanceTo(cam.position), far = e > (o.far ? 1100 : 1300), up = far ? 1.5 : (o.t.bus ? 3.6 : 5.5) * o.scale + .4, q = o.on && o.vis && !inTun && !(mode === 'cab' && o.id === sel) && project(o.pos, up); o.far = far; o.pin.classList.toggle('on', o.id === sel); if (!q) { o.pin.classList.add('off'); o.open = false; continue; }
     const k = 6 * o.scale * (far ? 4 : 1); scr.set(o.pos.x + Math.sin(o.yaw) * k, o.pos.y + up, o.pos.z + Math.cos(o.yaw) * k).project(cam); o.head = Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]); tipOf(o); cars.push([o, q[0], q[1] - (far ? 0 : (o.id === sel ? 17 : 13) + 10), !far]);
   }
-  const addStop = (s, el, q, key, dy) => { marks.push([s, el, q[0], q[1] - dy, key]); };
+  const addStop = (s, el, q, key) => { const up = el.classList.contains('dot') ? 0 : s.l === 'p' ? 21 : 26; marks.push([s, el, q[0], q[1] - up, key, up]); }, near2 = dist < 900; if (performance.now() - minsAt > 4000 || minsMe !== me + kinds) countDown(clock());
   for (const s of byMe()) {
-    const far = s.p.distanceTo(cam.position), mine = s.s === me, q = !(nextS && s.s !== nextS) && !inTun && far < (mine ? 2e5 : [60000, 14000, 7000, 4500][s.rank]) && project(s.p, 7); if (!q) { s.b.classList.add('off'); s.open = false; continue; }
-    addStop(s, s.b, q, mine ? 0 : pn.includes(s.s) || nextS ? 1 : 4, 12);
+    const far = s.p.distanceTo(cam.position), mine = s.s === me, q = !(nextS && s.s !== nextS) && !inTun && far < (mine ? 2e5 : [60000, 34000, 19000, 10000][s.rank]) && project(s.p, 1.5); if (!q) { s.b.classList.add('off'); s.open = false; continue; }
+    s.b.classList.toggle('dot', wide && !mine); s.b.classList.toggle('me', mine); s.co = null; addStop(s, s.b, q, mine ? 0 : pn.includes(s.s) || nextS ? 1 : 4);
   }
   const route = so?.t.bus && track ? so.t.s : null, order = so?.t.bus || kinds !== 'tren' ? stopsFor(me) : []; if (tickP++ % 10 === 0) order.forEach(s => { s.e = s.p.distanceTo(cam.position); });
   for (const s of order) {
-    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 1500 : 700)) && project(s.p, 3.4); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
-    if (!s.b) { s.b = el('button', 'st bs off'); { const em = el('em'), h = headTxt(s.s), a = el('span', 'hd'); em.append(el('span', 'nm', name(s.s))); if (h) { a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>'; a.append(h); em.append(a); s.hd = a.firstChild; } s.b.append(em); s.b.setAttribute('aria-label', h ? _t('{0}, hacia {1}', name(s.s), h) : name(s.s)); } s.b.onclick = () => openStop(s); $('pins').append(s.b); } s.b.classList.toggle('me', mineB); s.b.classList.toggle('pick', s.s === only);
-    // close enough to tell the two sides of the road apart: each says where it goes, with the arrow along the road
-    s.dir = !!s.hd && (dist < 900 || s.s === only); s.b.classList.toggle('dir', s.dir); if (s.dir) { scr.set(s.p.x + Math.sin(s.yaw) * 14, s.p.y + 3.4, s.p.z + Math.cos(s.yaw) * 14).project(cam); s.hd.style.transform = `rotate(${Math.atan2((1 - scr.y) / 2 * innerHeight - q[1], (scr.x + 1) / 2 * innerWidth - q[0]) + Math.PI / 2}rad)`; }
-    addStop(s, s.b, q, mineB || s.s === only ? 0 : pn.includes(s.s) ? 1 : 5, 10);
+    const mineB = me[0] === 'b' && spot(me) === s, my = townOf[s.s] === me, q = !inTun && mode !== 'cab' && (pn.includes(s.s) ? s.e < 9000 : mineB ? s.e < 60000 : route ? s.e < 1500 && route.some(q => q[0] === s.s) : !so && s.e < (my ? 2600 : 700)) && project(s.p, .8); if (!q) { s.b?.classList.add('off'); s.open = false; continue; }
+    if (!s.b) { s.b = el('button', 'st bs off'); { const em = sign(), h = headTxt(s.s), a = el('span', 'hd'); if (h) { a.append(h); em.querySelector('.sb').append(a); s.hd = a; } s.b.append(em); s.b.setAttribute('aria-label', h ? _t('{0}, hacia {1}', name(s.s), h) : name(s.s)); } s.b.onclick = () => openStop(s); $('pins').append(s.b); } s.mineB = mineB; s.b.classList.toggle('me', mineB); s.b.classList.toggle('pick', s.s === only); s.b.classList.toggle('dot', !near2 && !mineB && s.s !== only);
+    // close enough to tell the two sides of the road apart: each says where it goes
+    s.dir = !!s.hd && (near2 || s.s === only); s.b.classList.toggle('dir', s.dir);
+    // from further away the stop beside a station is part of it
+    const st = !near2 && s.s !== only && marks.find(m => m[0].l !== 'p' && townOf[m[0].s] === townOf[s.s] && Math.hypot(m[2] - q[0], m[3] + m[5] - q[1]) < 46); if (st) { (st[0].co ||= []).push(s.s); s.b.classList.add('off'); s.open = false; continue; }
+    addStop(s, s.b, q, mineB || s.s === only ? 0 : pn.includes(s.s) ? 1 : 5);
   }
+  for (const [s, b] of marks) { b.classList.toggle('duo', !!s.co); const same = s.l === 'p' && !s.dir ? idsOf(s.s).filter(k => name(k) === name(s.s)) : [s.s]; signText(s, b, s.co ? [same, s.co] : [same], wide); }
   // who is open, closed or grouped is settled five times a second; positions follow every frame
   const now = performance.now(), key = sel + mode + me + kinds + cars.length + marks.length; if (now - laidAt > 200 || key !== laidKey) { laidAt = now; laidKey = key; arrange(cars, marks, wide); }
   const held = new Set(cars.filter(([o]) => o.halt && plan.get(o) > 0).map(([o]) => o.halt));
   for (const [o, x, y] of cars) { const st = plan.get(o) || 0, c = o.pin.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); c.toggle('mid', st === 3); o.pin.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
-  for (const [s, b, x, y] of marks) { const st = held.has(s.s) ? -1 : plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
+  for (const [s, b, x, y, , up] of marks) { const st = held.has(s.s) ? -1 : plan.get(s) ?? -1, c = b.classList; c.toggle('off', st === -1); if (st === -1) continue; c.toggle('open', st > 0); c.toggle('left', st === 2); c.toggle('slim', !!s.slim); b.style.transform = `translate(${x.toFixed(1)}px,${(y + up).toFixed(1)}px)`; }
 }
+const span = m => { const L = m[0].lab; if (L?.k !== m[0].tk) m[1].classList.remove('slim'); return measure(m[0], m[0].tk, m[1], '.tx') + (m[0].co ? 20 : 4); };
 function arrange(cars, marks, wide) {
   const old = plan, boxes = [], next = plan = new Map(), top = mobile.matches ? [innerWidth / 2, 28, innerWidth, 60] : [200, 34, 400, 60], low = mobile.matches ? innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--sh-h')) || 300) : innerHeight;
   const tall = o => o.halt ? 40 : o.id === sel ? 34 : 28;
@@ -268,17 +286,20 @@ function arrange(cars, marks, wide) {
   const G = []; for (const [o, x, y, near] of cars) { const g = o.id !== sel && G.find(g => g.o.id !== sel && Math.hypot(g.x - x, g.y - y) < (g.in.has(o) || o.group === g.o ? 30 : 23)); if (g) { g.L.push(o); next.set(o, -1); o.group = g.o; } else { G.push({ o, x, y, near, L: [o], in: new Set() }); o.group = null; } }
   for (const g of G) { const n = g.L.length; if (g.o.many !== n) { g.o.many = n; g.o.pin.classList.toggle('many', n > 1); g.o.pin.querySelector('.num').textContent = n > 1 ? n : ''; } g.o.crew = g.L; const mix = g.L.some(o => o.t.color !== g.o.t.color); g.o.pin.classList.toggle('mix', mix); boxes.push([g.x, g.y, D + 4, D + 4, g.o]); }
   for (const o of cars) if (!G.some(g => g.o === o[0])) o[0].many = 0;
-  const tryOpen = (o, x, y, w, h, mid) => { const was = old.get(o) || 0, pad = was > 0 ? -3 : 5, W1 = w + D + 10; if (mid) { const b = [x, y, W1 + pad, h + pad, o]; if (o.id === sel || free(b, o)) { boxes.push(b); next.set(o, 3); return true; } } for (const side of was === 2 ? [2, 1] : [1, 2]) { const b = [x + (side === 1 ? 1 : -1) * (W1 / 2 - D / 2), y, W1 + pad, h + pad, o]; if (free(b, o)) { boxes.push(b); next.set(o, side); return true; } } next.set(o, 0); return false; };
+  const tryOpen = (o, x, y, w, h, mid, ord) => { const was = old.get(o) || 0, pad = was > 0 ? -3 : 5, W1 = w + D + 10; if (mid) { const b = [x, y, W1 + pad, h + pad, o]; if (o.id === sel || free(b, o)) { boxes.push(b); next.set(o, 3); return true; } } for (const side of ord || (was === 2 ? [2, 1] : [1, 2])) { const b = [x + (side === 1 ? 1 : -1) * (W1 / 2 - D / 2), y, W1 + pad, h + pad, o]; if (free(b, o)) { boxes.push(b); next.set(o, side); return true; } } next.set(o, 0); return false; };
   // your town first, then the chosen one, what is coming to you, the stops around it, and the rest while there is room
   const car = g => tryOpen(g.o, g.x, g.y, measure(g.o, g.o.tk, g.o.pin, '.txt'), tall(g.o), g.near && g.L.length === 1);
   for (const m of marks) if (m[0].dir && m[4] > 1 && m[3] < low) boxes.push([m[2], m[3], 22, 22, m[0]]);      // both sides of the road keep their place
   // whoever stands at your stop speaks for it, instead of being covered by its label
-  for (const m of marks) if (m[4] === 0) { const g = G.find(g => g.o.halt === m[0].s && g.near && g.L.length === 1); if (g && car(g)) { next.set(m[0], -1); continue; } const w = measure(m[0], 'me' + name(m[0].s) + !!m[0].dir, m[1], 'em'), W1 = w + 22; const right = m[2] + W1 < innerWidth && !(m[0].dir && m[2] - W1 > 0 && marks.some(n => n !== m && n[2] > m[2] && n[2] - m[2] < W1 && Math.abs(n[3] - m[3]) < 40)); next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, m[0].dir ? 46 : 36, m[0]]); }
+  for (const m of marks) if (m[4] === 0) { const g = G.find(g => g.o.halt === m[0].s && g.near && g.L.length === 1); if (g && car(g)) { next.set(m[0], -1); continue; } const w = span(m), W1 = w + 34; m[0].slim = false; const right = m[2] + W1 < innerWidth && !(m[2] - W1 > 0 && marks.some(n => n !== m && n[2] > m[2] && n[2] - m[2] < W1 + 6 && Math.abs(n[3] - m[3]) < (m[0].dir ? 40 : 30))); next.set(m[0], right ? 1 : 2); boxes.push([m[2] + (right ? 1 : -1) * (W1 / 2 - 16), m[3], W1 + 10, m[0].dir ? 46 : 36, m[0]]); }
   G.sort((a, b) => (nextEta.get(a.o.id) ?? 1e3) - (nextEta.get(b.o.id) ?? 1e3)); for (const g of G) if (g.o.id === sel && !next.has(g.o)) car(g);
   let n = 0; for (const g of G) if (g.o.id !== sel && nextIds.has(g.o.id) && g.L.length === 1 && !next.has(g.o)) { if (n < (wide ? 5 : 9)) n += car(g); else next.set(g.o, 0); }
-  for (const m of marks) if (m[4] === 1) { boxes.push([m[2], m[3], 24, 24, m[0]]); tryOpen(m[0], m[2], m[3], measure(m[0], name(m[0].s) + !!m[0].dir, m[1], 'em'), m[0].dir ? 40 : 26); }
+  const openMark = m => { m[0].slim = false; tryOpen(m[0], m[2], m[3], span(m), m[1].classList.contains('low') ? 34 : 24); }, away = m => { const n = marks.find(n => n !== m && Math.hypot(n[2] - m[2], n[3] - m[3]) < 90); return n && n[2] > m[2] ? [2, 1] : [1, 2]; };
+  for (const m of marks) if (m[4] === 1) { boxes.push([m[2], m[3], 24, 24, m[0]]); openMark(m); }
   for (const g of G) if (!next.has(g.o)) { if (g.L.length > 1 || wide) next.set(g.o, 0); else car(g); }
-  const seen = new Set(); for (const m of marks) if (m[4] > 1) { const nm = name(m[0].s), dup = !m[0].dir && [...seen].some(v => v[0] === nm && Math.hypot(v[1] - m[2], v[2] - m[3]) < 130); if (dup || m[3] > low || !free([m[2], m[3], 20, 20, m[0]], m[0])) { next.set(m[0], -1); continue; } seen.add([nm, m[2], m[3]]); boxes.push([m[2], m[3], 22, 22, m[0]]); if (!tryOpen(m[0], m[2], m[3], measure(m[0], nm + !!m[0].dir, m[1], 'em'), m[0].dir ? 40 : 24) && wide) next.set(m[0], -1); }
+  const seen = new Set(); for (const m of marks) if (m[4] > 1) { const nm = name(m[0].s), dup = !m[0].dir && [...seen].some(v => v[0] === nm && Math.hypot(v[1] - m[2], v[2] - m[3]) < 130); if (dup || m[3] > low || !free([m[2], m[3], 20, 20, m[0]], m[0])) { next.set(m[0], -1); continue; } seen.add([nm, m[2], m[3]]); boxes.push([m[2], m[3], 22, 22, m[0]]); openMark(m); }
+  // no room for the name: the minutes alone, on the side away from its neighbour
+  for (const m of marks) if (m[4] && next.get(m[0]) === 0) { const k = m[1].querySelectorAll('.mn').length; m[0].slim = !!k && tryOpen(m[0], m[2], m[3], 46 * k, 20, false, away(m)); }
 }
 
 // ---------- camera
@@ -830,6 +851,7 @@ let prev = performance.now(), tick = 0, tl = 0, tu = 0;
 // the flat map you see on opening is kept from the time before: your stop from above, without trains, which will no longer be there
 const homeT = new THREE.Vector3(); let homeD = 0, homeMe = '', shotK = '', shotAt = 0;
 function snapshot(t) {
+  if (innerWidth > 820) return;      // on a big screen the picture would look coarse: the train stands in for it
   const k = homeMe + nightNow + Math.round(innerWidth / innerHeight * 50); if (veiled || intro || tween || mode !== 'free' || sel || still || k === shotK || t - shotAt < 2500 || t - busyAt < 1200) return; shotAt = t;
   if (!world.sdOk || world.sdBusy || world.sdStale || world.job || !world.patch?.visible || nk !== +nightNow || Math.hypot(ctl.target.x - homeT.x, ctl.target.z - homeT.z) > 160) return;
   const w = Math.min(1290, Math.round(innerWidth * Math.min(2, devicePixelRatio || 1))), c = el('canvas'), P = cam.position.clone(), Q = cam.quaternion.clone(), T0 = ctl.target.clone(), was = plan2, si = sun.shadow.intensity, ring = youRing.visible; c.width = w; c.height = Math.round(w * innerHeight / innerWidth);
